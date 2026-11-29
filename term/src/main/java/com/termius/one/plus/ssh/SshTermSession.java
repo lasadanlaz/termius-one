@@ -100,6 +100,11 @@ public final class SshTermSession extends TermSession {
 
         setTermIn(remoteIn);
         setTermOut(localOut);
+        updatePrefs(settings);
+    }
+
+    /** Apply global terminal preferences to this SSH session. */
+    public void updatePrefs(TermSettings settings) {
         setColorScheme(settings.getColorScheme());
         setDefaultUTF8Mode(settings.defaultToUTF8Mode());
     }

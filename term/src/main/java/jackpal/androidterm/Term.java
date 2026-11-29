@@ -437,7 +437,11 @@ public class Term extends BaseActivity implements UpdateCallback, SharedPreferen
 
         if (mTermSessions != null) {
             for (TermSession session : mTermSessions) {
-                ((GenericTermSession) session).updatePrefs(mSettings);
+                if (session instanceof GenericTermSession) {
+                    ((GenericTermSession) session).updatePrefs(mSettings);
+                } else if (session instanceof SshTermSession) {
+                    ((SshTermSession) session).updatePrefs(mSettings);
+                }
             }
         }
 
