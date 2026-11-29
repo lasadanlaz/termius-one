@@ -25,6 +25,7 @@ import android.view.Menu;
 import android.view.MenuItem;
 import android.view.Surface;
 import android.view.SurfaceHolder;
+import android.view.SurfaceView;
 import android.view.View;
 import android.widget.CheckBox;
 import android.widget.ProgressBar;
@@ -86,8 +87,8 @@ public class ScrcpyActivity extends BaseActivity {
 
     private volatile boolean scrcpyRunning;
     private volatile boolean displayPower;
-    private Channel scrcpyControl;
-    private Channel scrcpyServer;
+    private AdbClient.Channel scrcpyControl;
+    private AdbClient.Channel scrcpyServer;
     private Thread frameThread;
 
     private final ExecutorService scrcpyControlWriter =
@@ -241,8 +242,8 @@ public class ScrcpyActivity extends BaseActivity {
                 }
                 scrcpyServer = client.openChannel("exec:" + SC_SERVER_CMD);
                 Thread.sleep(1500L);
-                Channel video = client.openChannel("localabstract:scrcpy");
-                Channel control = client.openChannel("localabstract:scrcpy");
+                AdbClient.Channel video = client.openChannel("localabstract:scrcpy");
+                AdbClient.Channel control = client.openChannel("localabstract:scrcpy");
                 scrcpyControl = control;
                 DataInputStream in = new DataInputStream(new BufferedInputStream(video.getInputStream()));
                 int codecId = in.readInt();
@@ -259,7 +260,7 @@ public class ScrcpyActivity extends BaseActivity {
                 codec = MediaCodec.createDecoderByType("video/avc");
                 codec.configure(codecFormat, surface);
                 codec.start();
-                final Channel videoChannel = video;
+                final AdbClient.Channel videoChannel = video;
                 final DataInputStream videoIn = in;
                 frameThread = new Thread(() -> frameLoop(videoChannel, videoIn), "scrcpy frames");
                 frameThread.start();
@@ -286,7 +287,7 @@ public class ScrcpyActivity extends BaseActivity {
         startScrcpy();
     }
 
-    private void frameLoop(final Channel video, final DataInputStream in) {
+    private void frameLoop(final AdbClient.Channel video, final DataInputStream in) {
         android.media.MediaCodec.BufferInfo info = new android.media.MediaCodec.BufferInfo();
         try {
             while (scrcpyRunning) {
