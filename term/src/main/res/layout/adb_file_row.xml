@@ -1,20 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Material Files-style two-line file row. -->
+<!-- Material Files-style two-line file row. Long-press opens the action menu. -->
 
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="72dp"
-    android:background="?attr/selectableItemBackground"
+    android:background="@drawable/bg_file_item"
     android:descendantFocusability="blocksDescendants"
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:paddingStart="8dp"
-    android:paddingEnd="6dp">
+    android:paddingEnd="14dp">
 
     <FrameLayout
         android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:gravity="center">
+        android:layout_height="48dp">
 
         <ImageView
             android:id="@+id/adb_row_icon"
@@ -51,23 +50,4 @@
             android:textColor="@color/text_secondary"
             android:textSize="12sp" />
     </LinearLayout>
-
-    <CheckBox
-        android:id="@+id/adb_row_mark"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:layout_marginStart="4dp"
-        android:buttonTint="@color/accent"
-        android:contentDescription="@string/adb_files_mark"
-        android:focusable="false" />
-
-    <ImageButton
-        android:id="@+id/adb_row_menu"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="@string/adb_files_more"
-        android:focusable="false"
-        android:padding="6dp"
-        android:src="@drawable/ic_mf_more" />
 </LinearLayout>

@@ -4,7 +4,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="?attr/selectableItemBackground"
+    android:background="@drawable/bg_file_item"
     android:descendantFocusability="blocksDescendants"
     android:gravity="center_horizontal"
     android:minHeight="132dp"
@@ -23,15 +23,6 @@
             android:layout_gravity="center"
             android:contentDescription="@string/adb_files_mark"
             android:tint="@color/accent" />
-
-        <CheckBox
-            android:id="@+id/adb_row_mark"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:layout_gravity="end|top"
-            android:buttonTint="@color/accent"
-            android:contentDescription="@string/adb_files_mark"
-            android:focusable="false" />
     </FrameLayout>
 
     <TextView
@@ -55,14 +46,4 @@
         android:maxLines="1"
         android:textColor="@color/text_tertiary"
         android:textSize="10sp" />
-
-    <ImageButton
-        android:id="@+id/adb_row_menu"
-        android:layout_width="1dp"
-        android:layout_height="1dp"
-        android:alpha="0"
-        android:clickable="false"
-        android:contentDescription="@string/adb_files_more"
-        android:focusable="false"
-        android:visibility="invisible" />
 </LinearLayout>

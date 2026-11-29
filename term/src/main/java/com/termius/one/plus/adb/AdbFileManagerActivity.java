@@ -25,7 +25,6 @@ import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
-import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.GridView;
 import android.widget.HorizontalScrollView;
@@ -109,8 +108,6 @@ public class AdbFileManagerActivity extends BaseActivity {
     private MaterialButton newFileButton;
     private MaterialButton uploadButton;
     private MaterialButton downloadButton;
-    private MaterialButton markAllButton;
-    private MaterialButton pasteButton;
     private MaterialButton selectionDownloadButton;
     private MaterialButton deleteMarkedButton;
     private MaterialButton clearMarksButton;
@@ -155,8 +152,6 @@ public class AdbFileManagerActivity extends BaseActivity {
         newFileButton = findViewById(R.id.adb_new_file);
         uploadButton = findViewById(R.id.adb_upload);
         downloadButton = findViewById(R.id.adb_download);
-        markAllButton = findViewById(R.id.adb_mark_all);
-        pasteButton = findViewById(R.id.adb_paste);
         selectionDownloadButton = findViewById(R.id.adb_selection_download);
         deleteMarkedButton = findViewById(R.id.adb_delete_marked);
         clearMarksButton = findViewById(R.id.adb_clear_marks);
@@ -180,8 +175,6 @@ public class AdbFileManagerActivity extends BaseActivity {
         newFileButton.setOnClickListener(v -> promptNewFile());
         uploadButton.setOnClickListener(v -> pickUpload());
         downloadButton.setOnClickListener(v -> pickDownloadFolder());
-        markAllButton.setOnClickListener(v -> markAll());
-        pasteButton.setOnClickListener(v -> pasteClipboard());
         selectionDownloadButton.setOnClickListener(v -> pickDownloadFolder());
         deleteMarkedButton.setOnClickListener(v -> confirmDeleteMarked());
         clearMarksButton.setOnClickListener(v -> clearMarks());
@@ -463,11 +456,7 @@ public class AdbFileManagerActivity extends BaseActivity {
 
     private void onFileLongClick(AdbFile file) {
         selected = file;
-        if (markedPaths.contains(file.path)) {
-            confirmDeleteMarked();
-        } else {
-            showFileActions(file);
-        }
+        showFileActions(file);
     }
 
     private void toggleMark(AdbFile file, boolean marked) {
@@ -476,6 +465,8 @@ public class AdbFileManagerActivity extends BaseActivity {
         } else {
             markedPaths.remove(file.path);
         }
+        listAdapter.notifyDataSetChanged();
+        gridAdapter.notifyDataSetChanged();
         updateSelectionUi();
     }
 
@@ -692,22 +683,33 @@ public class AdbFileManagerActivity extends BaseActivity {
     }
 
     private void showFileActions(AdbFile file) {
-        int[] actions = file.isDirectory()
-                ? new int[]{R.string.adb_files_action_open, R.string.adb_files_copy,
-                R.string.adb_files_cut, R.string.adb_files_rename,
-                R.string.adb_files_copy_path, R.string.adb_files_properties,
-                R.string.adb_files_action_delete}
-                : new int[]{R.string.adb_files_action_download, R.string.adb_files_copy,
-                R.string.adb_files_cut, R.string.adb_files_rename,
-                R.string.adb_files_copy_path, R.string.adb_files_properties,
-                R.string.adb_files_action_delete};
-        CharSequence[] labels = new CharSequence[actions.length];
-        for (int i = 0; i < actions.length; i++) labels[i] = getString(actions[i]);
+        final boolean marked = markedPaths.contains(file.path);
+        final List<Integer> actions = new ArrayList<>();
+        actions.add(marked ? R.string.adb_files_action_unmark : R.string.adb_files_action_mark);
+        if (file.isDirectory()) {
+            actions.add(R.string.adb_files_action_open);
+        } else {
+            actions.add(R.string.adb_files_action_download);
+        }
+        actions.add(R.string.adb_files_copy);
+        actions.add(R.string.adb_files_cut);
+        if (!clipboardPaths.isEmpty()) actions.add(R.string.adb_files_paste);
+        actions.add(R.string.adb_files_rename);
+        actions.add(R.string.adb_files_copy_path);
+        actions.add(R.string.adb_files_properties);
+        actions.add(R.string.adb_files_action_delete);
+
+        CharSequence[] labels = new CharSequence[actions.size()];
+        for (int i = 0; i < actions.size(); i++) labels[i] = getString(actions.get(i));
         new AlertDialog.Builder(this)
                 .setTitle(file.name)
                 .setItems(labels, (dialog, which) -> {
-                    int action = actions[which];
-                    if (action == R.string.adb_files_action_open) {
+                    int action = actions.get(which);
+                    if (action == R.string.adb_files_action_mark) {
+                        toggleMark(file, true);
+                    } else if (action == R.string.adb_files_action_unmark) {
+                        toggleMark(file, false);
+                    } else if (action == R.string.adb_files_action_open) {
                         setPath(file.path);
                     } else if (action == R.string.adb_files_action_download) {
                         pendingDownloads.clear();
@@ -721,6 +723,8 @@ public class AdbFileManagerActivity extends BaseActivity {
                     } else if (action == R.string.adb_files_cut) {
                         selected = file;
                         copySelection(true);
+                    } else if (action == R.string.adb_files_paste) {
+                        pasteClipboard();
                     } else if (action == R.string.adb_files_rename) {
                         renameSelected();
                     } else if (action == R.string.adb_files_copy_path) {
@@ -898,8 +902,6 @@ public class AdbFileManagerActivity extends BaseActivity {
         newFileButton.setEnabled(enabled);
         uploadButton.setEnabled(enabled);
         downloadButton.setEnabled(enabled);
-        markAllButton.setEnabled(enabled);
-        pasteButton.setEnabled(enabled && !clipboardPaths.isEmpty());
         selectionDownloadButton.setEnabled(enabled);
         deleteMarkedButton.setEnabled(enabled);
         clearMarksButton.setEnabled(enabled);
@@ -934,12 +936,7 @@ public class AdbFileManagerActivity extends BaseActivity {
                     ? R.drawable.fs_directory_24dp : R.drawable.fs_file_24dp);
             ((TextView) view.findViewById(R.id.adb_row_name)).setText(file.name);
             ((TextView) view.findViewById(R.id.adb_row_desc)).setText(description(file));
-            CheckBox mark = view.findViewById(R.id.adb_row_mark);
-            mark.setOnCheckedChangeListener(null);
-            mark.setChecked(markedPaths.contains(file.path));
-            mark.setOnCheckedChangeListener((button, checked) -> toggleMark(file, checked));
-            ImageButton menu = view.findViewById(R.id.adb_row_menu);
-            if (menu != null) menu.setOnClickListener(v -> showFileActions(file));
+            view.setActivated(markedPaths.contains(file.path));
             view.setOnClickListener(v -> onFileClick(file));
             view.setOnLongClickListener(v -> {
                 onFileLongClick(file);
