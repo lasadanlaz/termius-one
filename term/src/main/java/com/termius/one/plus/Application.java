@@ -45,6 +45,8 @@ public class Application extends android.app.Application {
     /* internal: start a new window with a command and/or a custom title */
     public static final String ARGUMENT_INITIAL_COMMAND = "com.termius.one.plus.InitialCommand";
     public static final String ARGUMENT_SESSION_TITLE = "com.termius.one.plus.SessionTitle";
+    /* internal: open an SSH connection using credentials from HostStore */
+    public static final String ARGUMENT_HOST_ID = "com.termius.one.plus.HostId";
     /* arguments for use by external applications */
     public static final String ARGUMENT_SHELL_COMMAND = "com.termius.one.plus.Command";
     public static final String ARGUMENT_WINDOW_HANDLE = "com.termius.one.plus.WindowHandle";

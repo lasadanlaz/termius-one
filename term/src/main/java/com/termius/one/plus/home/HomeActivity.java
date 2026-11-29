@@ -19,7 +19,6 @@ package com.termius.one.plus.home;
 import android.content.Intent;
 import android.os.Bundle;
 import android.text.Editable;
-import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
@@ -195,11 +194,12 @@ public class HomeActivity extends BaseActivity implements HostAdapter.Listener {
         hideKeyboard();
         Intent intent = new Intent(this, TermActivity.class);
         intent.setAction(Application.ACTION_OPEN_NEW_WINDOW);
-        String command = host.buildCommand();
-        if (!TextUtils.isEmpty(command)) {
-            intent.putExtra(Application.ARGUMENT_INITIAL_COMMAND, command);
-        }
         intent.putExtra(Application.ARGUMENT_SESSION_TITLE, host.displayLabel());
+        if (!host.local) {
+            // Credentials stay in private storage; only the id crosses the intent.
+            HostStore.addOrUpdate(this, host);
+            intent.putExtra(Application.ARGUMENT_HOST_ID, host.id);
+        }
         startActivity(intent);
     }
 
@@ -213,16 +213,7 @@ public class HomeActivity extends BaseActivity implements HostAdapter.Listener {
             openLocalShell();
             return;
         }
-
-        Host host = new Host();
-        if (query.contains(" ")) {
-            host.label = query;
-            host.command = query;
-        } else {
-            host.label = query;
-            host.address = query;
-        }
-        connect(host);
+        connect(Host.fromQuickConnect(query));
     }
 
     private void openPreferences() {

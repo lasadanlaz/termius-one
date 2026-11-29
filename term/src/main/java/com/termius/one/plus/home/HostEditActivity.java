@@ -21,7 +21,6 @@ import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.View;
-import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -33,7 +32,7 @@ import com.google.android.material.button.MaterialButton;
 import com.termius.one.plus.BaseActivity;
 import com.termius.one.plus.R;
 
-/** Create or edit a saved host. */
+/** Create or edit a saved SSH host. */
 public class HostEditActivity extends BaseActivity {
 
     public static final String EXTRA_HOST_ID = "com.termius.one.plus.home.HOST_ID";
@@ -43,9 +42,9 @@ public class HostEditActivity extends BaseActivity {
 
     private EditText label;
     private EditText address;
+    private EditText username;
+    private EditText password;
     private EditText port;
-    private EditText command;
-    private CheckBox local;
     private TextView preview;
     private MaterialButton delete;
 
@@ -61,9 +60,9 @@ public class HostEditActivity extends BaseActivity {
 
         label = findViewById(R.id.edit_label);
         address = findViewById(R.id.edit_address);
+        username = findViewById(R.id.edit_username);
+        password = findViewById(R.id.edit_password);
         port = findViewById(R.id.edit_port);
-        command = findViewById(R.id.edit_command);
-        local = findViewById(R.id.edit_local);
         preview = findViewById(R.id.edit_preview);
         delete = findViewById(R.id.edit_delete);
 
@@ -73,9 +72,9 @@ public class HostEditActivity extends BaseActivity {
 
         label.setText(host.label);
         address.setText(host.address);
+        username.setText(host.username);
+        password.setText(host.password);
         port.setText(host.port > 0 ? String.valueOf(host.port) : "");
-        command.setText(host.command);
-        local.setChecked(host.local);
 
         delete.setVisibility(isNew ? View.GONE : View.VISIBLE);
         delete.setOnClickListener(v -> confirmDelete());
@@ -95,14 +94,8 @@ public class HostEditActivity extends BaseActivity {
             }
         };
         address.addTextChangedListener(watcher);
+        username.addTextChangedListener(watcher);
         port.addTextChangedListener(watcher);
-        command.addTextChangedListener(watcher);
-        local.setOnCheckedChangeListener((buttonView, checked) -> {
-            address.setEnabled(!checked);
-            port.setEnabled(!checked);
-            command.setEnabled(!checked);
-            updatePreview();
-        });
 
         findViewById(R.id.edit_save).setOnClickListener(v -> save());
 
@@ -119,33 +112,33 @@ public class HostEditActivity extends BaseActivity {
         draft.id = host.id;
         draft.label = text(label);
         draft.address = text(address);
-        draft.command = text(command);
-        draft.local = local.isChecked();
+        draft.username = text(username);
+        draft.password = password.getText() == null ? "" : password.getText().toString();
         draft.port = parsePort(text(port));
+        draft.command = host.command;
+        draft.local = false;
         return draft;
     }
 
     private void save() {
         Host draft = readForm();
-        if (!draft.local
-                && TextUtils.isEmpty(draft.address)
-                && TextUtils.isEmpty(draft.command)) {
+        if (TextUtils.isEmpty(draft.address)) {
             address.requestFocus();
             Toast.makeText(this, R.string.host_editor_address_required, Toast.LENGTH_SHORT).show();
             return;
         }
 
         String rawPort = text(port);
-        if (!draft.local && !TextUtils.isEmpty(rawPort) && parsePort(rawPort) <= 0) {
+        if (draft.port <= 0) {
             port.requestFocus();
             Toast.makeText(this, R.string.host_editor_port_invalid, Toast.LENGTH_SHORT).show();
             return;
         }
 
         if (TextUtils.isEmpty(draft.label)) {
-            draft.label = !TextUtils.isEmpty(draft.address)
+            draft.label = TextUtils.isEmpty(draft.username)
                     ? draft.address
-                    : getString(R.string.host_editor_local_shell);
+                    : draft.username + "@" + draft.address;
         }
 
         HostStore.addOrUpdate(this, draft);

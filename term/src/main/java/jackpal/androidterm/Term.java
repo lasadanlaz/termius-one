@@ -44,6 +44,9 @@ import androidx.preference.PreferenceManager;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.snackbar.Snackbar;
 import com.termius.one.plus.*;
+import com.termius.one.plus.home.Host;
+import com.termius.one.plus.home.HostStore;
+import com.termius.one.plus.ssh.SshTermSession;
 import com.termius.one.plus.utils.ConsoleStartupScript;
 import com.termius.one.plus.utils.SimpleClipboardManager;
 import com.termius.one.plus.utils.WakeLock;
@@ -96,10 +99,11 @@ public class Term extends BaseActivity implements UpdateCallback, SharedPreferen
      */
     private boolean mUseKeyboardShortcuts;
     /**
-     * Command/title requested by the home screen for the next new window.
+     * Command/title/host requested by the home screen for the next new window.
      */
     private String pendingInitialCommand;
     private String pendingSessionTitle;
+    private String pendingHostId;
     /**
      * Intercepts keys before the view/terminal gets it.
      */
@@ -171,6 +175,17 @@ public class Term extends BaseActivity implements UpdateCallback, SharedPreferen
             Context context,
             TermSettings settings, PathSettings path_settings,
             String extraCommand) throws IOException {
+        return createTermSession(context, settings, path_settings, extraCommand, null);
+    }
+
+    protected static TermSession createTermSession(
+            Context context,
+            TermSettings settings, PathSettings path_settings,
+            String extraCommand, Host host) throws IOException {
+
+        if (host != null && !host.local) {
+            return SshTermSession.create(context, host, settings);
+        }
 
         String initialCommand = !TextUtils.isEmpty(extraCommand) ? extraCommand : "";
 
@@ -277,24 +292,26 @@ public class Term extends BaseActivity implements UpdateCallback, SharedPreferen
 
         String command = takePendingCommand();
         String title = takePendingTitle();
+        String hostId = takePendingHostId();
+        boolean requested = !TextUtils.isEmpty(command)
+                || !TextUtils.isEmpty(title)
+                || !TextUtils.isEmpty(hostId);
 
-        if (mTermService.getSessionCount() == 0) {
+        if (mTermService.getSessionCount() == 0 || requested) {
             try {
-                mTermService.addSession(createTermSession(command, title));
+                mTermService.addSession(createTermSession(command, title, hostId));
+                if (requested || mTermService.getSessionCount() > 1) {
+                    onResumeSelectWindow = mTermService.getSessionCount() - 1;
+                }
             } catch (IOException e) {
+                String message = e.getMessage();
                 Toast.makeText(getApplicationContext(),
-                        "Failed to start terminal session", Toast.LENGTH_LONG).show();
-                finish();
-                return;
-            }
-        } else if (!TextUtils.isEmpty(command) || !TextUtils.isEmpty(title)) {
-            /* Home screen asked for an additional window (new host connection). */
-            try {
-                mTermService.addSession(createTermSession(command, title));
-                onResumeSelectWindow = mTermService.getSessionCount() - 1;
-            } catch (IOException e) {
-                Toast.makeText(getApplicationContext(),
-                        "Failed to create a session", Toast.LENGTH_SHORT).show();
+                        TextUtils.isEmpty(message) ? "Failed to start terminal session" : message,
+                        Toast.LENGTH_LONG).show();
+                if (mTermService.getSessionCount() == 0) {
+                    finish();
+                    return;
+                }
             }
         }
 
@@ -353,11 +370,16 @@ public class Term extends BaseActivity implements UpdateCallback, SharedPreferen
     }
 
     private TermSession createTermSession() throws IOException {
-        return createTermSession(null, null);
+        return createTermSession(null, null, null);
     }
 
-    private TermSession createTermSession(String command, String title) throws IOException {
-        TermSession session = createTermSession(this, mSettings, path_settings, command);
+    private TermSession createTermSession(String command, String title, String hostId)
+            throws IOException {
+        Host host = TextUtils.isEmpty(hostId) ? null : HostStore.find(this, hostId);
+        if (!TextUtils.isEmpty(hostId) && host == null) {
+            throw new IOException("Saved host not found");
+        }
+        TermSession session = createTermSession(this, mSettings, path_settings, command, host);
         if (!TextUtils.isEmpty(title)) session.setTitle(title);
         return session;
     }
@@ -371,6 +393,12 @@ public class Term extends BaseActivity implements UpdateCallback, SharedPreferen
     private String takePendingTitle() {
         String value = pendingSessionTitle;
         pendingSessionTitle = null;
+        return value;
+    }
+
+    private String takePendingHostId() {
+        String value = pendingHostId;
+        pendingHostId = null;
         return value;
     }
 
@@ -695,6 +723,9 @@ public class Term extends BaseActivity implements UpdateCallback, SharedPreferen
         }
         if (intent.hasExtra(Application.ARGUMENT_SESSION_TITLE)) {
             pendingSessionTitle = intent.getStringExtra(Application.ARGUMENT_SESSION_TITLE);
+        }
+        if (intent.hasExtra(Application.ARGUMENT_HOST_ID)) {
+            pendingHostId = intent.getStringExtra(Application.ARGUMENT_HOST_ID);
         }
     }
 

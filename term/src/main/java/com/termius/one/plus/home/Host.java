@@ -22,24 +22,32 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * A saved connection shown on the Termius-style home screen.
  *
- * <p>The app does not ship an SSH client of its own: a host simply stores the
- * command (usually {@code ssh user@host}) that is started in a new terminal
- * window.  A host can also represent a plain local login shell.</p>
+ * <p>SSH is implemented inside the app (JSch); a host stores the hostname/IP,
+ * username, password and port. The legacy {@code command}/{@code local}
+ * fields are kept only so hosts saved by older builds keep loading.</p>
  */
 public class Host {
     public static final int DEFAULT_PORT = 22;
 
+    private static final Pattern PORT_OPTION =
+            Pattern.compile("(?:^|\\s)-p\\s*(\\d{1,5})(?=\\s|$)");
+
     public String id;
     public String label;
+    /** Hostname or IP address. */
     public String address;
+    public String username;
+    public String password;
     public int port = DEFAULT_PORT;
-    /** Optional custom command; when empty it is generated from address/port. */
+    /** Legacy field, no longer executed for SSH hosts. */
     public String command;
-    /** When true a plain login shell is started instead of an ssh command. */
+    /** Legacy local-shell marker; the Terminal tab still uses it. */
     public boolean local;
 
     public Host() {
@@ -53,6 +61,41 @@ public class Host {
         return host;
     }
 
+    /**
+     * Parse "user@host", "host", "ssh user@host" or "ssh -p 2222 user@host"
+     * from the quick-connect box.
+     */
+    public static Host fromQuickConnect(String raw) {
+        Host host = new Host();
+        String input = raw == null ? "" : raw.trim();
+        host.label = input;
+
+        String target = input;
+        if (target.regionMatches(true, 0, "ssh ", 0, 4)) {
+            target = target.substring(4).trim();
+        }
+
+        Matcher matcher = PORT_OPTION.matcher(target);
+        if (matcher.find()) {
+            try {
+                int parsed = Integer.parseInt(matcher.group(1));
+                if (parsed > 0 && parsed <= 65535) host.port = parsed;
+            } catch (NumberFormatException ignored) {
+            }
+            target = (target.substring(0, matcher.start()) + " " + target.substring(matcher.end()))
+                    .trim();
+        }
+
+        int at = target.lastIndexOf('@');
+        if (at > 0 && at < target.length() - 1) {
+            host.username = target.substring(0, at).trim();
+            host.address = target.substring(at + 1).trim();
+        } else {
+            host.address = target;
+        }
+        return host;
+    }
+
     public String displayLabel() {
         if (!TextUtils.isEmpty(label)) return label.trim();
         if (!TextUtils.isEmpty(address)) return address.trim();
@@ -63,32 +106,26 @@ public class Host {
     public String subtitle() {
         if (local) return "Local shell";
         StringBuilder sb = new StringBuilder();
-        sb.append(TextUtils.isEmpty(address) ? "no address" : address.trim());
+        if (!TextUtils.isEmpty(username)) sb.append(username.trim()).append('@');
+        sb.append(TextUtils.isEmpty(address) ? "no host" : address.trim());
         if (port > 0 && port != DEFAULT_PORT) sb.append(':').append(port);
         return sb.toString();
     }
 
-    /**
-     * @return the command to run in the new terminal window, or {@code null}
-     * for a plain login shell.
-     */
+    /** Kept for compatibility/preview; SSH no longer shells out to this. */
     public String buildCommand() {
         if (local) return null;
-        if (!TextUtils.isEmpty(command)) {
-            String custom = command.trim();
-            if (!custom.isEmpty()) return custom;
-        }
         if (TextUtils.isEmpty(address)) return null;
-        String target = address.trim();
-        if (port > 0 && port != DEFAULT_PORT) {
-            return "ssh -p " + port + " " + target;
-        }
-        return "ssh " + target;
+        StringBuilder sb = new StringBuilder("ssh");
+        if (port > 0 && port != DEFAULT_PORT) sb.append(" -p ").append(port);
+        if (!TextUtils.isEmpty(username)) sb.append(' ').append(username.trim()).append('@');
+        sb.append(' ').append(address.trim());
+        return sb.toString();
     }
 
     public String previewText() {
-        String cmd = buildCommand();
-        return "Runs: " + (cmd == null ? "login shell" : cmd);
+        if (local) return "Runs: login shell";
+        return "SSH to " + subtitle();
     }
 
     public String initial() {
@@ -102,6 +139,8 @@ public class Host {
         json.put("id", id);
         json.put("label", label == null ? "" : label);
         json.put("address", address == null ? "" : address);
+        json.put("username", username == null ? "" : username);
+        json.put("password", password == null ? "" : password);
         json.put("port", port);
         json.put("command", command == null ? "" : command);
         json.put("local", local);
@@ -113,9 +152,23 @@ public class Host {
         host.id = json.optString("id", UUID.randomUUID().toString());
         host.label = json.optString("label", "");
         host.address = json.optString("address", "");
+        host.username = json.optString("username", "");
+        host.password = json.optString("password", "");
         host.port = json.optInt("port", DEFAULT_PORT);
         host.command = json.optString("command", "");
         host.local = json.optBoolean("local", false);
+        migrateLegacyAddress(host);
         return host;
+    }
+
+    /** Older builds stored "user@host" in the address field. */
+    private static void migrateLegacyAddress(Host host) {
+        if (!TextUtils.isEmpty(host.username) || TextUtils.isEmpty(host.address)) return;
+        String target = host.address.trim();
+        int at = target.lastIndexOf('@');
+        if (at > 0 && at < target.length() - 1) {
+            host.username = target.substring(0, at).trim();
+            host.address = target.substring(at + 1).trim();
+        }
     }
 }
