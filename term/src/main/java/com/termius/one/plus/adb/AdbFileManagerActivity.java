@@ -110,9 +110,8 @@ public class AdbFileManagerActivity extends BaseActivity {
     private MaterialButton uploadButton;
     private MaterialButton downloadButton;
     private MaterialButton markAllButton;
-    private MaterialButton copyButton;
-    private MaterialButton cutButton;
     private MaterialButton pasteButton;
+    private MaterialButton selectionDownloadButton;
     private MaterialButton deleteMarkedButton;
     private MaterialButton clearMarksButton;
 
@@ -157,9 +156,8 @@ public class AdbFileManagerActivity extends BaseActivity {
         uploadButton = findViewById(R.id.adb_upload);
         downloadButton = findViewById(R.id.adb_download);
         markAllButton = findViewById(R.id.adb_mark_all);
-        copyButton = findViewById(R.id.adb_copy);
-        cutButton = findViewById(R.id.adb_cut);
         pasteButton = findViewById(R.id.adb_paste);
+        selectionDownloadButton = findViewById(R.id.adb_selection_download);
         deleteMarkedButton = findViewById(R.id.adb_delete_marked);
         clearMarksButton = findViewById(R.id.adb_clear_marks);
 
@@ -171,18 +169,9 @@ public class AdbFileManagerActivity extends BaseActivity {
         // Do NOT use setEmptyView(): two AdapterViews sharing one empty view make each
         // other visible via updateEmptyStatus(), which let the hidden grid cover the
         // list and swallow folder taps.  Empty state is managed in applySortAndFilter().
-        listView.setOnItemClickListener((parent, view, position, id) ->
-                onFileClick(entries.get(position)));
-        gridView.setOnItemClickListener((parent, view, position, id) ->
-                onFileClick(entries.get(position)));
-        listView.setOnItemLongClickListener((parent, view, position, id) -> {
-            onFileLongClick(entries.get(position));
-            return true;
-        });
-        gridView.setOnItemLongClickListener((parent, view, position, id) -> {
-            onFileLongClick(entries.get(position));
-            return true;
-        });
+        // Row click listeners are attached per-item in FileAdapter.getView().  ListView's
+        // onItemClick() is unreliable here because the row contains clickable children
+        // (checkbox and overflow button).
 
         upButton.setOnClickListener(v -> setPath(parentOf(currentPath())));
         goButton.setOnClickListener(v -> refresh());
@@ -192,9 +181,8 @@ public class AdbFileManagerActivity extends BaseActivity {
         uploadButton.setOnClickListener(v -> pickUpload());
         downloadButton.setOnClickListener(v -> pickDownloadFolder());
         markAllButton.setOnClickListener(v -> markAll());
-        copyButton.setOnClickListener(v -> copySelection(false));
-        cutButton.setOnClickListener(v -> copySelection(true));
         pasteButton.setOnClickListener(v -> pasteClipboard());
+        selectionDownloadButton.setOnClickListener(v -> pickDownloadFolder());
         deleteMarkedButton.setOnClickListener(v -> confirmDeleteMarked());
         clearMarksButton.setOnClickListener(v -> clearMarks());
 
@@ -911,9 +899,8 @@ public class AdbFileManagerActivity extends BaseActivity {
         uploadButton.setEnabled(enabled);
         downloadButton.setEnabled(enabled);
         markAllButton.setEnabled(enabled);
-        copyButton.setEnabled(enabled);
-        cutButton.setEnabled(enabled);
         pasteButton.setEnabled(enabled && !clipboardPaths.isEmpty());
+        selectionDownloadButton.setEnabled(enabled);
         deleteMarkedButton.setEnabled(enabled);
         clearMarksButton.setEnabled(enabled);
     }
@@ -953,6 +940,11 @@ public class AdbFileManagerActivity extends BaseActivity {
             mark.setOnCheckedChangeListener((button, checked) -> toggleMark(file, checked));
             ImageButton menu = view.findViewById(R.id.adb_row_menu);
             if (menu != null) menu.setOnClickListener(v -> showFileActions(file));
+            view.setOnClickListener(v -> onFileClick(file));
+            view.setOnLongClickListener(v -> {
+                onFileLongClick(file);
+                return true;
+            });
             return view;
         }
     }
