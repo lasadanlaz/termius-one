@@ -11,6 +11,7 @@
 package com.termius.one.plus.adb;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
@@ -24,6 +25,7 @@ import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
+import android.webkit.MimeTypeMap;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.GridView;
@@ -39,11 +41,15 @@ import android.widget.Toast;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.SearchView;
 import androidx.appcompat.widget.Toolbar;
+import androidx.core.content.FileProvider;
 
 import com.google.android.material.button.MaterialButton;
 import com.termius.one.plus.BaseActivity;
 import com.termius.one.plus.R;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.text.SimpleDateFormat;
@@ -451,7 +457,7 @@ public class AdbFileManagerActivity extends BaseActivity {
         return dot > 0 ? name.substring(dot) : "";
     }
 
-    /** In mark mode a tap toggles the mark; otherwise it opens the folder or selects the file. */
+    /** In mark mode a tap toggles the mark; otherwise it opens the folder or the file. */
     private void onFileClick(AdbFile file) {
         if (markMode) {
             toggleMark(file, !markedPaths.contains(file.path));
@@ -459,10 +465,75 @@ public class AdbFileManagerActivity extends BaseActivity {
         }
         if (file.isDirectory()) {
             setPath(file.path);
-        } else {
-            selected = file;
-            status.setText(getString(R.string.adb_files_selected, file.name));
+            return;
         }
+        if (isMedia(file.name)) {
+            openRemoteFile(file);
+            return;
+        }
+        selected = file;
+        status.setText(getString(R.string.adb_files_selected, file.name));
+    }
+
+    /** Downloads a remote file into the app cache and hands it to an external viewer. */
+    private void openRemoteFile(final AdbFile file) {
+        final String mime = mimeTypeOf(file.name);
+        final String safeName = sanitizeFileName(file.name);
+        runBackground(getString(R.string.adb_files_opening, file.name), () -> {
+            File dir = new File(getCacheDir(), "open");
+            if (!dir.exists() && !dir.mkdirs()) {
+                throw new IOException("Cannot create " + dir.getAbsolutePath());
+            }
+            // Drop stale previews so the cache does not grow without bound.
+            File[] stale = dir.listFiles();
+            if (stale != null) {
+                long cutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L;
+                for (File old : stale) {
+                    if (old.lastModified() < cutoff) old.delete();
+                }
+            }
+            File local = new File(dir, System.currentTimeMillis() + "-" + safeName);
+            AdbClient client = AdbManager.getInstance().require();
+            try (AdbClient.SyncSession sync = client.openSync();
+                 OutputStream out = new FileOutputStream(local)) {
+                sync.receive(file.path, out);
+            }
+            return local;
+        }, result -> {
+            File local = (File) result;
+            Uri uri = FileProvider.getUriForFile(
+                    this, getPackageName() + ".fileprovider", local);
+            Intent view = new Intent(Intent.ACTION_VIEW);
+            view.setDataAndType(uri, mime);
+            view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            try {
+                startActivity(view);
+            } catch (ActivityNotFoundException e) {
+                status.setText(getString(R.string.adb_files_no_viewer, file.name));
+                Toast.makeText(this, getString(R.string.adb_files_no_viewer, file.name),
+                        Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private static String sanitizeFileName(String name) {
+        String safe = name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
+        return safe.isEmpty() ? "file" : safe;
+    }
+
+    /** MIME type for a remote file name, falling back to a generic binary stream. */
+    private static String mimeTypeOf(String name) {
+        String extension = extensionOf(name);
+        if (extension.startsWith(".")) extension = extension.substring(1);
+        String mime = TextUtils.isEmpty(extension) ? null
+                : MimeTypeMap.getSingleton()
+                .getMimeTypeFromExtension(extension.toLowerCase(Locale.US));
+        return TextUtils.isEmpty(mime) ? "application/octet-stream" : mime;
+    }
+
+    private static boolean isMedia(String name) {
+        String mime = mimeTypeOf(name);
+        return mime.startsWith("image/") || mime.startsWith("video/");
     }
 
     private void onFileLongClick(AdbFile file) {
@@ -727,7 +798,7 @@ public class AdbFileManagerActivity extends BaseActivity {
                     if (action == R.string.adb_files_action_download) {
                         pendingDownloads.clear();
                         pendingDownloads.add(file);
-                        pickDownloadFolder();
+                        startDownloadPicker();
                     } else if (action == R.string.adb_files_action_delete) {
                         confirmDelete(file);
                     } else if (action == R.string.adb_files_paste) {
@@ -782,12 +853,21 @@ public class AdbFileManagerActivity extends BaseActivity {
             status.setText(R.string.adb_files_action_download);
             return;
         }
+        startDownloadPicker();
+    }
+
+    /** Opens the system folder picker for the files already queued in pendingDownloads. */
+    private void startDownloadPicker() {
         startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQUEST_DOWNLOAD);
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_DOWNLOAD && resultCode != Activity.RESULT_OK) {
+            pendingDownloads.clear();
+            return;
+        }
         if (resultCode != Activity.RESULT_OK || data == null) return;
 
         if (requestCode == REQUEST_UPLOAD) {
@@ -829,6 +909,9 @@ public class AdbFileManagerActivity extends BaseActivity {
         } else if (requestCode == REQUEST_DOWNLOAD) {
             if (data.getData() == null || pendingDownloads.isEmpty()) return;
             final Uri tree = data.getData();
+            // createDocument() needs the parent *document* URI, not the tree URI itself.
+            final String parentId = DocumentsContract.getTreeDocumentId(tree);
+            final Uri parent = DocumentsContract.buildDocumentUriUsingTree(tree, parentId);
             final List<AdbFile> files = new ArrayList<>(pendingDownloads);
             pendingDownloads.clear();
             runBackground(getString(R.string.adb_files_downloading_many, files.size()), () -> {
@@ -836,10 +919,11 @@ public class AdbFileManagerActivity extends BaseActivity {
                 int downloaded = 0;
                 try (AdbClient.SyncSession sync = client.openSync()) {
                     for (AdbFile file : files) {
+                        String mime = mimeTypeOf(file.name);
                         Uri document = DocumentsContract.createDocument(
-                                getContentResolver(), tree, "application/octet-stream", file.name);
+                                getContentResolver(), parent, mime, file.name);
                         if (document == null) continue;
-                        try (OutputStream out = getContentResolver().openOutputStream(document)) {
+                        try (OutputStream out = getContentResolver().openOutputStream(document, "wt")) {
                             if (out == null) continue;
                             sync.receive(file.path, out);
                             downloaded++;

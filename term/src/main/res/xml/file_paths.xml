@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files shared with external viewers when opening images and videos. -->
+<paths>
+    <cache-path
+        name="open"
+        path="open/"/>
+</paths>
