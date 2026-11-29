@@ -195,6 +195,20 @@ public final class AdbClient {
 
     /** Run a command in a remote shell and return its combined output. */
     public String exec(String command) throws AdbException {
+        return new String(execBytes(command, IO_TIMEOUT), StandardCharsets.UTF_8);
+    }
+
+    /** Run a command that may stay silent for a while (screenrecord). */
+    public String exec(String command, long idleTimeoutMs) throws AdbException {
+        return new String(execBytes(command, idleTimeoutMs), StandardCharsets.UTF_8);
+    }
+
+    /** Run a command and return raw bytes, e.g. {@code screencap -p}. */
+    public byte[] execBytes(String command) throws AdbException {
+        return execBytes(command, IO_TIMEOUT);
+    }
+
+    public byte[] execBytes(String command, long idleTimeoutMs) throws AdbException {
         requireConnected();
         // Embed the command in the service string: an interactive "shell:"
         // channel can discard input sent before the shell is ready.
@@ -202,10 +216,10 @@ public final class AdbClient {
         try {
             ByteArrayOutputStream result = new ByteArrayOutputStream();
             byte[] chunk;
-            while ((chunk = channel.take(IO_TIMEOUT)) != null) {
+            while ((chunk = channel.take(idleTimeoutMs)) != null) {
                 result.write(chunk, 0, chunk.length);
             }
-            return result.toString("UTF-8");
+            return result.toByteArray();
         } catch (Exception e) {
             throw asAdbException("ADB shell command failed", e);
         } finally {
@@ -230,6 +244,14 @@ public final class AdbClient {
 
     public void delete(String remotePath) throws AdbException {
         exec("rm -rf -- " + shellQuote(remotePath));
+    }
+
+    /** Delete several files or folders with one remote command. */
+    public void deleteAll(List<String> remotePaths) throws AdbException {
+        if (remotePaths.isEmpty()) return;
+        StringBuilder command = new StringBuilder("rm -rf --");
+        for (String path : remotePaths) command.append(' ').append(shellQuote(path));
+        exec(command.toString());
     }
 
     private void requireConnected() throws AdbException {

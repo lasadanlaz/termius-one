@@ -83,6 +83,23 @@
                     android:textSize="15sp" />
             </com.google.android.material.textfield.TextInputLayout>
 
+            <TextView
+                android:id="@+id/adb_saved_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:text="@string/adb_saved_devices"
+                android:textAppearance="@style/TextAppearance.Termius.Section"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/adb_saved_list"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="vertical"
+                android:visibility="gone" />
+
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/adb_connect"
                 style="@style/Widget.Termius.Button.Primary"
@@ -127,6 +144,43 @@
                 android:text="@string/adb_open_files"
                 android:visibility="gone"
                 app:icon="@drawable/ic_tm_hosts" />
+
+            <TextView
+                android:id="@+id/adb_tools_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:text="@string/adb_tools"
+                android:textAppearance="@style/TextAppearance.Termius.Section"
+                android:visibility="gone" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/adb_screenshot"
+                style="@style/Widget.Termius.Button.Ghost"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="@string/adb_screenshot"
+                android:visibility="gone"
+                app:icon="@drawable/ic_tm_check" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/adb_record"
+                style="@style/Widget.Termius.Button.Ghost"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/adb_record"
+                android:visibility="gone"
+                app:icon="@drawable/ic_tm_bolt" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/adb_screen"
+                style="@style/Widget.Termius.Button.Ghost"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/adb_screen"
+                android:visibility="gone"
+                app:icon="@drawable/ic_tm_settings" />
 
             <TextView
                 android:layout_width="match_parent"

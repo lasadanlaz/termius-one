@@ -161,6 +161,39 @@
                 android:paddingEnd="10dp"
                 android:text="@string/adb_files_download"
                 android:textSize="12sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/adb_mark_all"
+                style="@style/Widget.Termius.Button.Ghost"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:minWidth="0dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/adb_files_mark_all"
+                android:textSize="12sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/adb_clear_marks"
+                style="@style/Widget.Termius.Button.Ghost"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:minWidth="0dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/adb_files_clear_marks"
+                android:textSize="12sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/adb_delete_marked"
+                style="@style/Widget.Termius.Button.Ghost"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:minWidth="0dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/adb_files_delete_marked"
+                android:textSize="12sp" />
         </LinearLayout>
     </HorizontalScrollView>
 

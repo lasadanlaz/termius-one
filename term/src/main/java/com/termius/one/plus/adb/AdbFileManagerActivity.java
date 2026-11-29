@@ -28,6 +28,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.ListView;
@@ -45,7 +46,9 @@ import com.termius.one.plus.R;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /** List, upload, download, create and delete files on an ADB target. */
 public class AdbFileManagerActivity extends BaseActivity {
@@ -55,6 +58,7 @@ public class AdbFileManagerActivity extends BaseActivity {
     private static final int MODE_REGULAR_FILE = 0100644;
 
     private final List<AdbFile> entries = new ArrayList<>();
+    private final Set<String> markedPaths = new LinkedHashSet<>();
 
     private EditText pathField;
     private ListView listView;
@@ -67,6 +71,9 @@ public class AdbFileManagerActivity extends BaseActivity {
     private MaterialButton newFolderButton;
     private MaterialButton uploadButton;
     private MaterialButton downloadButton;
+    private MaterialButton markAllButton;
+    private MaterialButton clearMarksButton;
+    private MaterialButton deleteMarkedButton;
 
     private FileAdapter adapter;
     private AdbFile selected;
@@ -92,6 +99,9 @@ public class AdbFileManagerActivity extends BaseActivity {
         newFolderButton = findViewById(R.id.adb_new_folder);
         uploadButton = findViewById(R.id.adb_upload);
         downloadButton = findViewById(R.id.adb_download);
+        markAllButton = findViewById(R.id.adb_mark_all);
+        clearMarksButton = findViewById(R.id.adb_clear_marks);
+        deleteMarkedButton = findViewById(R.id.adb_delete_marked);
 
         pathField.setText("/sdcard");
         adapter = new FileAdapter();
@@ -122,6 +132,9 @@ public class AdbFileManagerActivity extends BaseActivity {
         newFolderButton.setOnClickListener(v -> promptNewFolder());
         uploadButton.setOnClickListener(v -> pickUpload());
         downloadButton.setOnClickListener(v -> pickDownloadFolder());
+        markAllButton.setOnClickListener(v -> markAll());
+        clearMarksButton.setOnClickListener(v -> clearMarks());
+        deleteMarkedButton.setOnClickListener(v -> confirmDeleteMarked());
     }
 
     @Override
@@ -160,6 +173,7 @@ public class AdbFileManagerActivity extends BaseActivity {
             List<AdbFile> files = (List<AdbFile>) result;
             entries.clear();
             entries.addAll(files);
+            markedPaths.clear();
             adapter.notifyDataSetChanged();
             selected = null;
             status.setText(getString(R.string.adb_files_loaded, files.size(), path));
@@ -223,6 +237,60 @@ public class AdbFileManagerActivity extends BaseActivity {
                         refresh();
                     });
                 })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void toggleMark(AdbFile file, boolean marked) {
+        if (marked) {
+            markedPaths.add(file.path);
+        } else {
+            markedPaths.remove(file.path);
+        }
+        updateMarkStatus();
+    }
+
+    private void markAll() {
+        if (entries.isEmpty()) return;
+        for (AdbFile file : entries) markedPaths.add(file.path);
+        adapter.notifyDataSetChanged();
+        String message = getString(R.string.adb_files_mark_all_done, markedPaths.size());
+        status.setText(message);
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+    }
+
+    private void clearMarks() {
+        if (markedPaths.isEmpty()) return;
+        markedPaths.clear();
+        adapter.notifyDataSetChanged();
+        updateMarkStatus();
+    }
+
+    private void updateMarkStatus() {
+        if (!markedPaths.isEmpty()) {
+            status.setText(getString(R.string.adb_files_marked, markedPaths.size()));
+        }
+    }
+
+    private void confirmDeleteMarked() {
+        if (markedPaths.isEmpty()) {
+            status.setText(R.string.adb_files_mark);
+            return;
+        }
+        final List<String> targets = new ArrayList<>(markedPaths);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.adb_files_delete_marked_title)
+                .setMessage(getString(R.string.adb_files_delete_marked_message, targets.size()))
+                .setPositiveButton(R.string.adb_files_delete_marked, (dialog, which) ->
+                        runBackground(getString(R.string.adb_files_deleting, targets.size()), () -> {
+                            AdbManager.getInstance().require().deleteAll(targets);
+                            return null;
+                        }, ignored -> {
+                            int count = targets.size();
+                            markedPaths.clear();
+                            status.setText(getString(R.string.adb_files_delete_marked_done, count));
+                            refresh();
+                        }))
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
     }
@@ -340,6 +408,9 @@ public class AdbFileManagerActivity extends BaseActivity {
         newFolderButton.setEnabled(enabled);
         uploadButton.setEnabled(enabled);
         downloadButton.setEnabled(enabled);
+        markAllButton.setEnabled(enabled);
+        clearMarksButton.setEnabled(enabled);
+        deleteMarkedButton.setEnabled(enabled);
     }
 
     private interface Work {
@@ -359,6 +430,10 @@ public class AdbFileManagerActivity extends BaseActivity {
         public View getView(int position, View convertView, ViewGroup parent) {
             View view = super.getView(position, convertView, parent);
             AdbFile file = getItem(position);
+            CheckBox mark = view.findViewById(R.id.adb_row_mark);
+            mark.setOnCheckedChangeListener(null);
+            mark.setChecked(markedPaths.contains(file.path));
+            mark.setOnCheckedChangeListener((button, checked) -> toggleMark(file, checked));
             ((TextView) view.findViewById(R.id.adb_row_kind)).setText(
                     file.isDirectory() ? R.string.adb_files_dir : R.string.adb_files_file);
             TextView size = view.findViewById(R.id.adb_row_size);
