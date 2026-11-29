@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
- * File manager for ADB targets.
+ * Material-style file manager for ADB targets.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -26,11 +26,29 @@
         app:title="@string/adb_files_title"
         app:titleTextColor="@color/text_primary" />
 
+    <HorizontalScrollView
+        android:id="@+id/adb_breadcrumb_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:background="@color/surface"
+        android:fillViewport="true"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/adb_breadcrumbs"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp" />
+    </HorizontalScrollView>
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="48dp"
         android:layout_marginStart="12dp"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="8dp"
         android:layout_marginEnd="12dp"
         android:background="@drawable/bg_search"
         android:gravity="center_vertical"
@@ -91,6 +109,18 @@
             android:dividerHeight="1dp"
             android:listSelector="@android:color/transparent" />
 
+        <GridView
+            android:id="@+id/adb_file_grid"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:horizontalSpacing="8dp"
+            android:listSelector="@android:color/transparent"
+            android:numColumns="3"
+            android:padding="8dp"
+            android:scrollbars="none"
+            android:verticalSpacing="8dp"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/adb_files_empty"
             android:layout_width="match_parent"
@@ -103,6 +133,7 @@
     </FrameLayout>
 
     <HorizontalScrollView
+        android:id="@+id/adb_normal_bar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_nav_bar"
@@ -141,6 +172,17 @@
                 android:textSize="12sp" />
 
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/adb_new_file"
+                style="@style/Widget.Termius.Button.Ghost"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:minWidth="0dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/adb_files_new_file"
+                android:textSize="12sp" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/adb_upload"
                 style="@style/Widget.Termius.Button.Ghost"
                 android:layout_width="wrap_content"
@@ -172,16 +214,68 @@
                 android:paddingEnd="10dp"
                 android:text="@string/adb_files_mark_all"
                 android:textSize="12sp" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
+    <HorizontalScrollView
+        android:id="@+id/adb_selection_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_key_bar"
+        android:fillViewport="true"
+        android:scrollbars="none"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="8dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="8dp">
+
+            <TextView
+                android:id="@+id/adb_selection_count"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:textColor="@color/accent"
+                android:textSize="12sp"
+                android:textStyle="bold" />
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/adb_clear_marks"
+                android:id="@+id/adb_copy"
                 style="@style/Widget.Termius.Button.Ghost"
                 android:layout_width="wrap_content"
                 android:layout_height="40dp"
                 android:minWidth="0dp"
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
-                android:text="@string/adb_files_clear_marks"
+                android:text="@string/adb_files_copy"
+                android:textSize="12sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/adb_cut"
+                style="@style/Widget.Termius.Button.Ghost"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:minWidth="0dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/adb_files_cut"
+                android:textSize="12sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/adb_paste"
+                style="@style/Widget.Termius.Button.Ghost"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:minWidth="0dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/adb_files_paste"
                 android:textSize="12sp" />
 
             <com.google.android.material.button.MaterialButton
@@ -193,6 +287,17 @@
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
                 android:text="@string/adb_files_delete_marked"
+                android:textSize="12sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/adb_clear_marks"
+                style="@style/Widget.Termius.Button.Ghost"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:minWidth="0dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/adb_files_clear_marks"
                 android:textSize="12sp" />
         </LinearLayout>
     </HorizontalScrollView>

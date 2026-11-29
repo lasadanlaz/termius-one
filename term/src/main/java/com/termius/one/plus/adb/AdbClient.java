@@ -17,6 +17,7 @@
 package com.termius.one.plus.adb;
 
 import android.content.Context;
+import android.text.TextUtils;
 
 import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
@@ -252,6 +253,65 @@ public final class AdbClient {
         StringBuilder command = new StringBuilder("rm -rf --");
         for (String path : remotePaths) command.append(' ').append(shellQuote(path));
         exec(command.toString());
+    }
+
+    public void rename(String from, String to) throws AdbException {
+        exec("mv -f -- " + shellQuote(from) + " " + shellQuote(to));
+    }
+
+    public void touch(String remotePath) throws AdbException {
+        exec("touch " + shellQuote(remotePath));
+    }
+
+    /** Copy marked files/folders into a remote directory. */
+    public void copyAll(List<String> sources, String destinationDirectory) throws AdbException {
+        if (sources.isEmpty()) return;
+        StringBuilder command = new StringBuilder("cp -a --");
+        for (String source : sources) command.append(' ').append(shellQuote(source));
+        command.append(' ').append(shellQuote(destinationDirectory));
+        exec(command.toString());
+    }
+
+    /** Move marked files/folders into a remote directory. */
+    public void moveAll(List<String> sources, String destinationDirectory) throws AdbException {
+        if (sources.isEmpty()) return;
+        StringBuilder command = new StringBuilder("mv -f --");
+        for (String source : sources) command.append(' ').append(shellQuote(source));
+        command.append(' ').append(shellQuote(destinationDirectory));
+        exec(command.toString());
+    }
+
+    /** Human-readable remote file properties. */
+    public String properties(String remotePath) throws AdbException {
+        return exec("stat -c 'Mode: %A (%a)%nSize: %s bytes%nModified: %y' -- "
+                + shellQuote(remotePath));
+    }
+
+    /** Recursive case-insensitive name search using the device's own find/stat. */
+    public List<AdbFile> search(String basePath, String query) throws AdbException {
+        if (TextUtils.isEmpty(query)) return new ArrayList<>();
+        String pattern = "*" + query + "*";
+        String command = "find " + shellQuote(basePath) + " -iname " + shellQuote(pattern)
+                + " -exec stat -c '%f\\t%s\\t%Y\\t%n' {} \\;";
+        String output = exec(command);
+        List<AdbFile> results = new ArrayList<>();
+        for (String line : output.split("\\n")) {
+            if (line.trim().isEmpty()) continue;
+            String[] fields = line.split("\\t", 4);
+            if (fields.length < 4) continue;
+            try {
+                int mode = Integer.parseInt(fields[0].trim(), 16);
+                long size = Long.parseLong(fields[1].trim());
+                long mtime = Long.parseLong(fields[2].trim());
+                String path = fields[3];
+                int slash = Math.max(path.lastIndexOf('/'), 0);
+                String parent = slash == 0 ? "/" : path.substring(0, slash);
+                String name = path.substring(slash + 1);
+                results.add(new AdbFile(parent, name, mode, size, mtime));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return results;
     }
 
     private void requireConnected() throws AdbException {

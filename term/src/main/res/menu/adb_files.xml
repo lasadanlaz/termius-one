@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <item
+        android:id="@+id/adb_action_search"
+        android:icon="@drawable/ic_tm_search"
+        android:title="@string/adb_files_search"
+        app:actionViewClass="androidx.appcompat.widget.SearchView"
+        app:showAsAction="always|collapseActionView" />
+
+    <item
+        android:id="@+id/adb_action_view_sort"
+        android:icon="@drawable/ic_tm_settings"
+        android:title="@string/adb_files_view_sort"
+        app:showAsAction="always">
+        <menu>
+            <group android:checkableBehavior="single">
+                <item
+                    android:id="@+id/adb_action_view_list"
+                    android:title="@string/adb_files_view_list" />
+                <item
+                    android:id="@+id/adb_action_view_grid"
+                    android:title="@string/adb_files_view_grid" />
+            </group>
+            <group android:checkableBehavior="single">
+                <item
+                    android:id="@+id/adb_action_sort_name"
+                    android:title="@string/adb_files_sort_name" />
+                <item
+                    android:id="@+id/adb_action_sort_size"
+                    android:title="@string/adb_files_sort_size" />
+                <item
+                    android:id="@+id/adb_action_sort_modified"
+                    android:title="@string/adb_files_sort_modified" />
+                <item
+                    android:id="@+id/adb_action_sort_type"
+                    android:title="@string/adb_files_sort_type" />
+            </group>
+            <item
+                android:id="@+id/adb_action_sort_ascending"
+                android:checkable="true"
+                android:title="@string/adb_files_sort_ascending" />
+            <item
+                android:id="@+id/adb_action_sort_dirs_first"
+                android:checkable="true"
+                android:title="@string/adb_files_sort_dirs_first" />
+        </menu>
+    </item>
+
+    <item
+        android:id="@+id/adb_action_navigate_to"
+        android:title="@string/adb_files_navigate_to"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/adb_action_rename"
+        android:title="@string/adb_files_rename"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/adb_action_properties"
+        android:title="@string/adb_files_properties"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/adb_action_copy_path"
+        android:title="@string/adb_files_copy_path"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/adb_action_select_all"
+        android:title="@string/adb_files_mark_all"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/adb_action_show_hidden"
+        android:checkable="true"
+        android:title="@string/adb_files_show_hidden"
+        app:showAsAction="never" />
+</menu>
