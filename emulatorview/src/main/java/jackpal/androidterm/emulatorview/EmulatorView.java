@@ -31,6 +31,7 @@ import android.util.AttributeSet;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.GestureDetector;
+import android.view.ScaleGestureDetector;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -142,6 +143,14 @@ public class EmulatorView extends View implements GestureDetector.OnGestureListe
      * Text size. Zero means 4 x 8 font.
      */
     private int mTextSize = 10;
+    private float mTextSizeDp = 10f;
+    private ScaleGestureDetector mScaleGestureDetector;
+    private OnTextSizeChangeListener mTextSizeChangeListener;
+
+    /** Called when the user zooms the terminal text. */
+    public interface OnTextSizeChangeListener {
+        void onTextSizeChanged(int fontSizeDp);
+    }
 
     private int mCursorBlink;
 
@@ -484,6 +493,14 @@ public class EmulatorView extends View implements GestureDetector.OnGestureListe
         mLeftColumn = 0;
         mGestureDetector = new GestureDetector(context, this);
         // mGestureDetector.setIsLongpressEnabled(false);
+        mScaleGestureDetector = new ScaleGestureDetector(context,
+                new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    @Override
+                    public boolean onScale(ScaleGestureDetector detector) {
+                        zoomBy(detector.getScaleFactor());
+                        return true;
+                    }
+                });
         setVerticalScrollBarEnabled(true);
         setFocusable(true);
         setFocusableInTouchMode(true);
@@ -872,6 +889,26 @@ public class EmulatorView extends View implements GestureDetector.OnGestureListe
         mExtGestureListener = listener;
     }
 
+    /** Receive pinch-zoom / zoom-button changes so the app can persist them. */
+    public void setOnTextSizeChangeListener(OnTextSizeChangeListener listener) {
+        mTextSizeChangeListener = listener;
+    }
+
+    /** Change the font size in density-independent pixels. */
+    public void zoomTo(int fontSizeDp) {
+        int size = Math.max(6, Math.min(36, fontSizeDp));
+        if (size == Math.round(mTextSizeDp)) return;
+        setTextSize(size);
+        if (mTextSizeChangeListener != null) {
+            mTextSizeChangeListener.onTextSizeChanged(size);
+        }
+    }
+
+    /** Zoom relative to the current font size (e.g. 1.1f or 0.9f). */
+    public void zoomBy(float factor) {
+        zoomTo(Math.round(mTextSizeDp * factor));
+    }
+
     /**
      * Compute the vertical range that the vertical scrollbar represents.
      */
@@ -1048,6 +1085,7 @@ public class EmulatorView extends View implements GestureDetector.OnGestureListe
      * @param fontSize the new font size, in density-independent pixels.
      */
     public void setTextSize(int fontSize) {
+        mTextSizeDp = fontSize;
         mTextSize = (int) (fontSize * mDensity);
         updateText();
     }
@@ -1198,6 +1236,10 @@ public class EmulatorView extends View implements GestureDetector.OnGestureListe
 
     @Override
     public boolean onTouchEvent(MotionEvent ev) {
+        if (mScaleGestureDetector != null) {
+            mScaleGestureDetector.onTouchEvent(ev);
+            if (mScaleGestureDetector.isInProgress()) return true;
+        }
         if (mIsSelectingText) {
             return onTouchEventWhileSelectingText(ev);
         } else {

@@ -41,6 +41,16 @@
         android:text="@string/key_esc" />
 
     <TextView
+        android:id="@+id/key_zoom_in"
+        style="@style/Widget.Termius.Key"
+        android:text="@string/key_zoom_in" />
+
+    <TextView
+        android:id="@+id/key_zoom_out"
+        style="@style/Widget.Termius.Key"
+        android:text="@string/key_zoom_out" />
+
+    <TextView
         android:id="@+id/key_left"
         style="@style/Widget.Termius.Key"
         android:text="@string/key_left" />

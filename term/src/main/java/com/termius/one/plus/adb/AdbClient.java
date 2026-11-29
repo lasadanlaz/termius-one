@@ -560,13 +560,33 @@ public final class AdbClient {
         private SyncResponse readResponse() throws AdbException {
             byte[] header = readFully(8);
             String id = new String(header, 0, 4, StandardCharsets.US_ASCII);
-            int length = (int) u32(header, 4);
-            if (length < 0 || length > 16 * 1024 * 1024) {
-                throw new AdbException("Invalid ADB sync response size");
-            }
-            byte[] data = readFully(length);
-            if ("FAIL".equals(id)) {
-                throw new AdbException(new String(data, StandardCharsets.UTF_8).trim());
+            long first = u32(header, 4);
+            byte[] data;
+
+            // Sync messages are not all length-prefixed. Only DATA/FAIL use
+            // the second word as a payload length; DENT/STAT carry fields there.
+            if ("DENT".equals(id)) {
+                byte[] rest = readFully(12);
+                int nameLength = (int) u32(rest, 8);
+                if (nameLength < 0 || nameLength > 4096) {
+                    throw new AdbException("Invalid ADB directory entry name size");
+                }
+                data = concat(Arrays.copyOfRange(header, 4, 8), rest);
+                data = concat(data, readFully(nameLength));
+            } else if ("STAT".equals(id)) {
+                data = concat(Arrays.copyOfRange(header, 4, 8), readFully(8));
+            } else if ("DONE".equals(id) || "OKAY".equals(id)) {
+                data = new byte[0];
+            } else if ("DATA".equals(id) || "FAIL".equals(id)) {
+                if (first > 16 * 1024 * 1024) {
+                    throw new AdbException("Invalid ADB sync response size");
+                }
+                data = readFully((int) first);
+                if ("FAIL".equals(id)) {
+                    throw new AdbException(new String(data, StandardCharsets.UTF_8).trim());
+                }
+            } else {
+                throw new AdbException("Unexpected ADB sync response: " + id);
             }
             return new SyncResponse(id, data);
         }

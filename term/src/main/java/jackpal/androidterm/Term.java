@@ -431,6 +431,7 @@ public class Term extends BaseActivity implements UpdateCallback, SharedPreferen
         TermView emulatorView = new TermView(this, session, metrics);
 
         emulatorView.setExtGestureListener(new EmulatorViewGestureListener(emulatorView));
+        emulatorView.setOnTextSizeChangeListener(this::applyTextSize);
         emulatorView.setOnKeyListener(mKeyListener);
         emulatorView.setOnToggleSelectingTextListener(null);
         registerForContextMenu(emulatorView);
@@ -993,6 +994,21 @@ public class Term extends BaseActivity implements UpdateCallback, SharedPreferen
                 v -> sendKeyCode(KeyEvent.KEYCODE_DPAD_DOWN));
         keyBar.findViewById(R.id.key_right).setOnClickListener(
                 v -> sendKeyCode(KeyEvent.KEYCODE_DPAD_RIGHT));
+        keyBar.findViewById(R.id.key_zoom_in).setOnClickListener(
+                v -> applyTextSize(mSettings.getFontSize() + 1));
+        keyBar.findViewById(R.id.key_zoom_out).setOnClickListener(
+                v -> applyTextSize(mSettings.getFontSize() - 1));
+    }
+
+    /** Apply a terminal font size to every window and remember it. */
+    private void applyTextSize(int fontSizeDp) {
+        int size = Math.max(6, Math.min(36, fontSizeDp));
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
+        prefs.edit().putString("fontsize", String.valueOf(size)).apply();
+        mSettings.readPrefs(this, prefs);
+        for (int i = 0; i < mViewFlipper.getChildCount(); i++) {
+            ((EmulatorView) mViewFlipper.getChildAt(i)).setTextSize(size);
+        }
     }
 
     private void sendKeyCode(int keyCode) {

@@ -266,6 +266,8 @@
     <string name="key_alt">ALT</string>
     <string name="key_tab">TAB</string>
     <string name="key_esc">ESC</string>
+    <string name="key_zoom_in">A+</string>
+    <string name="key_zoom_out">A-</string>
     <string name="key_left">←</string>
     <string name="key_up">↑</string>
     <string name="key_down">↓</string>
