@@ -16,7 +16,6 @@
 
 package com.termius.one.plus.adb;
 
-import android.app.Activity;
 import android.media.MediaCodec;
 import android.media.MediaFormat;
 import android.os.Bundle;
@@ -40,38 +39,38 @@ import com.termius.one.plus.BaseActivity;
 import com.termius.one.plus.R;
 
 import java.io.BufferedInputStream;
-import java.io.BufferedOutputStream;
 import java.io.DataInputStream;
-import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.util.Locale;
+import java.util.Random;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * scrcpy-style live view of the ADB target screen.
+ * scrcpy client for the connected ADB target.
  *
- * <p>The scrcpy server (bundled as an asset) is pushed to the device and started over
- * the embedded ADB transport.  The server captures the display and streams H.264
- * frames plus codec metadata over a {@code localabstract:scrcpy} channel; this client
- * decodes the frames with MediaCodec and renders them on a SurfaceView.  Screen power
- * can be toggled with the scrcpy control channel ({@code TYPE_SET_DISPLAY_POWER}).</p>
+ * <p>The scrcpy server (bundled as an asset) is pushed to the device and started over the
+ * embedded ADB transport.  The server captures the display and streams H.264 frames plus
+ * codec metadata over a {@code localabstract:scrcpy_<scid>} channel; this client decodes the
+ * frames with MediaCodec and renders them on a SurfaceView.  Display power can be toggled
+ * through the scrcpy control channel ({@code TYPE_SET_DISPLAY_POWER}).</p>
  */
 public class ScrcpyActivity extends BaseActivity {
 
-    private static final int MODE_REGULAR_FILE = 0100644;
+    private static final String SC_VERSION = "3.3.1";
+    private static final String SC_SERVER_ASSET = "scrcpy-server.jar";
     private static final String SC_SERVER_PATH = "/data/local/tmp/scrcpy-server.jar";
-    private static final String SC_SERVER_CMD =
-            "CLASSPATH=/data/local/tmp/scrcpy-server.jar app_process / com.genymobile.scrcpy.Server "
-                    + "scid=-1 tunnel_forward=true video=true audio=false control=true "
-                    + "send_device_meta=false send_codec_meta=true send_frame_meta=true "
-                    + ">/dev/null 2>&1";
+    private static final int MODE_REGULAR_FILE = 0100644;
 
     private static final int CONTROL_INJECT_KEYCODE = 0;
     private static final int CONTROL_SET_DISPLAY_POWER = 10;
+    private static final int KEYCODE_BACK = 4;
 
     private SurfaceView scrcpySurface;
     private ProgressBar progress;
@@ -80,18 +79,19 @@ public class ScrcpyActivity extends BaseActivity {
     private MaterialButton settingsButton;
 
     private SurfaceHolder surfaceHolder;
+    private Surface surface;
     private MediaCodec codec;
-    private MediaFormat codecFormat;
     private boolean surfaceReady;
     private final Object surfaceLock = new Object();
 
     private volatile boolean scrcpyRunning;
-    private volatile boolean displayPower;
+    private volatile boolean displayPower = true;
+    private AdbClient.Channel scrcpyVideo;
     private AdbClient.Channel scrcpyControl;
     private AdbClient.Channel scrcpyServer;
     private Thread frameThread;
 
-    private final ExecutorService scrcpyControlWriter =
+    private final ExecutorService controlWriter =
             Executors.newSingleThreadExecutor(r -> {
                 Thread t = new Thread(r, "scrcpy control writer");
                 t.setDaemon(true);
@@ -127,12 +127,12 @@ public class ScrcpyActivity extends BaseActivity {
         startScrcpy();
     }
 
-    private final SurfaceHolder.SurfaceCallback surfaceCallback = new SurfaceHolder.SurfaceCallback() {
+    private final SurfaceHolder.Callback surfaceCallback = new SurfaceHolder.Callback() {
         @Override
-        public void surfaceCreated(SurfaceHolder holder, Surface surface) {
+        public void surfaceCreated(SurfaceHolder holder) {
             synchronized (surfaceLock) {
-                ScrcpyActivity.this.surface = surface;
-                surfaceReady = true;
+                surface = holder.getSurface();
+                surfaceReady = surface != null && surface.isValid();
                 surfaceLock.notifyAll();
             }
         }
@@ -145,7 +145,7 @@ public class ScrcpyActivity extends BaseActivity {
         public void surfaceDestroyed(SurfaceHolder holder) {
             synchronized (surfaceLock) {
                 surfaceReady = false;
-                ScrcpyActivity.this.surface = null;
+                surface = null;
                 surfaceLock.notifyAll();
             }
             releaseCodec();
@@ -171,115 +171,161 @@ public class ScrcpyActivity extends BaseActivity {
 
     private void setDisplayPower(final boolean on) {
         displayPower = on;
-        if (scrcpyRunning && scrcpyControl != null && !scrcpyControl.isClosed()) {
-            sendDisplayPower(on);
-        }
+        if (scrcpyRunning) sendDisplayPower(on);
     }
 
     private void sendDisplayPower(final boolean on) {
-        if (scrcpyControl == null || scrcpyControl.isClosed()) return;
-        scrcpyControlWriter.execute(() -> {
-            DataOutputStream out = new DataOutputStream(
-                    new BufferedOutputStream(scrcpyControl.getOutputStream()));
-            out.writeByte(CONTROL_SET_DISPLAY_POWER);
-            out.writeBoolean(on);
-            out.flush();
+        final AdbClient.Channel control = scrcpyControl;
+        if (control == null) return;
+        controlWriter.execute(() -> {
+            try {
+                control.write(new byte[]{(byte) CONTROL_SET_DISPLAY_POWER, (byte) (on ? 1 : 0)});
+            } catch (IOException ignored) {
+            }
         });
     }
 
     private void sendBackKey() {
-        if (scrcpyControl == null || scrcpyControl.isClosed()) return;
-        scrcpyControlWriter.execute(() -> {
-            for (int action = 0; action < 2; action++) {
-                DataOutputStream out = new DataOutputStream(
-                        new BufferedOutputStream(scrcpyControl.getOutputStream()));
-                out.writeByte(CONTROL_INJECT_KEYCODE);
-                out.writeByte(action);
-                out.writeInt(4); // KEYCODE_BACK
-                out.writeInt(0); // repeat
-                out.writeInt(0); // metaState
-                out.flush();
+        final AdbClient.Channel control = scrcpyControl;
+        if (control == null) return;
+        controlWriter.execute(() -> {
+            try {
+                for (int action = 0; action < 2; action++) {
+                    ByteBuffer message = ByteBuffer.allocate(14);
+                    message.put((byte) CONTROL_INJECT_KEYCODE);
+                    message.put((byte) action);
+                    message.putInt(KEYCODE_BACK);
+                    message.putInt(0); // repeat
+                    message.putInt(0); // metaState
+                    control.write(message.array());
+                }
+            } catch (IOException ignored) {
             }
         });
-    }
-
-    private boolean readDisplayPower() {
-        try {
-            String output = AdbManager.getInstance().require().exec(
-                    "dumpsys power | grep -E 'mWakefulness=|mScreenOn='");
-            String lower = output.toLowerCase(java.util.Locale.US);
-            if (lower.contains("mawakefulness=asleep") || lower.contains("mscreenon=false")) {
-                return false;
-            }
-            return true;
-        } catch (Exception e) {
-            return displayPower;
-        }
     }
 
     private void startScrcpy() {
         if (scrcpyRunning) return;
         scrcpyRunning = true;
-        runOnUiThread(() -> {
-            progress.setVisibility(View.VISIBLE);
-            status.setText(R.string.scrcpy_starting);
-        });
-        new Thread(() -> {
-            AdbClient client = AdbManager.getInstance().require();
-            try {
-                File jar = new File(getCacheDir(), "scrcpy-server.jar");
-                if (jar.length() == 0) {
-                    try (InputStream in = getAssets().open("scrcpy-server.jar");
-                         OutputStream out = new FileOutputStream(jar)) {
-                        byte[] buffer = new byte[8192];
-                        int count;
-                        while ((count = in.read(buffer)) > 0) out.write(buffer, 0, count);
-                    }
+        progress.setVisibility(View.VISIBLE);
+        status.setText(R.string.scrcpy_starting);
+        new Thread(this::runSession, "scrcpy-start").start();
+    }
+
+    private void runSession() {
+        AdbClient client;
+        try {
+            client = AdbManager.getInstance().require();
+        } catch (Exception e) {
+            fail("Not connected");
+            return;
+        }
+
+        int scid = new Random().nextInt(0x7fffffff);
+        String socketName = String.format(Locale.US, "scrcpy_%08x", scid);
+        String command = "CLASSPATH=" + SC_SERVER_PATH + " app_process / com.genymobile.scrcpy.Server "
+                + SC_VERSION + " "
+                + String.format(Locale.US, "scid=%08x", scid) + " "
+                + "log_level=info tunnel_forward=true video=true audio=false control=true "
+                + "send_device_meta=false send_codec_meta=true send_frame_meta=true send_dummy_byte=false";
+
+        try {
+            pushServer(client);
+            scrcpyServer = client.openChannel("exec:" + command);
+
+            AdbClient.Channel video = openLocal(client, socketName, 12000L);
+            if (video == null) {
+                throw new IOException("scrcpy server did not open its video socket");
+            }
+            scrcpyVideo = video;
+
+            DataInputStream in = new DataInputStream(new BufferedInputStream(video.openStream()));
+            in.readInt(); // codec id (video/avc)
+            int width = in.readInt();
+            int height = in.readInt();
+            if (width <= 0 || height <= 0) {
+                throw new IOException("Invalid video size " + width + "x" + height);
+            }
+
+            AdbClient.Channel control = openLocal(client, socketName, 5000L);
+            if (control == null) {
+                throw new IOException("scrcpy server did not open its control socket");
+            }
+            scrcpyControl = control;
+
+            MediaFormat format = MediaFormat.createVideoFormat("video/avc", width, height);
+            synchronized (surfaceLock) {
+                long deadline = System.currentTimeMillis() + 8000L;
+                while ((!surfaceReady || surface == null) && System.currentTimeMillis() < deadline) {
+                    surfaceLock.wait(250L);
                 }
-                try (AdbClient.SyncSession sync = client.openSync()) {
-                    sync.send(SC_SERVER_PATH, MODE_REGULAR_FILE,
-                            System.currentTimeMillis() / 1000L, new FileInputStream(jar));
-                }
-                scrcpyServer = client.openChannel("exec:" + SC_SERVER_CMD);
-                Thread.sleep(1500L);
-                AdbClient.Channel video = client.openChannel("localabstract:scrcpy");
-                AdbClient.Channel control = client.openChannel("localabstract:scrcpy");
-                scrcpyControl = control;
-                DataInputStream in = new DataInputStream(new BufferedInputStream(video.getInputStream()));
-                int codecId = in.readInt();
-                int width = in.readInt();
-                int height = in.readInt();
-                codecFormat = MediaFormat.createVideoFormat("video/avc", width, height);
-                synchronized (surfaceLock) {
-                    while (!surfaceReady) surfaceLock.wait(3000L);
-                }
-                if (codec != null) {
-                    codec.stop();
-                    codec.release();
+                if (surface == null) {
+                    throw new IOException("Video surface is not ready");
                 }
                 codec = MediaCodec.createDecoderByType("video/avc");
-                codec.configure(codecFormat, surface);
+                codec.configure(format, surface, null, 0);
                 codec.start();
-                final AdbClient.Channel videoChannel = video;
-                final DataInputStream videoIn = in;
-                frameThread = new Thread(() -> frameLoop(videoChannel, videoIn), "scrcpy frames");
-                frameThread.start();
-                final boolean powerOn = readDisplayPower();
-                sendDisplayPower(powerOn);
-                runOnUiThread(() -> {
-                    progress.setVisibility(View.GONE);
-                    status.setText(getString(R.string.scrcpy_ready));
-                });
-            } catch (Exception e) {
-                String message = e.getMessage();
-                if (message == null) message = e.getClass().getSimpleName();
-                runOnUiThread(() -> {
-                    progress.setVisibility(View.GONE);
-                    status.setText(message);
-                    Toast.makeText(ScrcpyActivity.this, message, Toast.LENGTH_LONG).show();
-                });
             }
-        }, "scrcpy-start").start();
+
+            final AdbClient.Channel videoChannel = video;
+            final DataInputStream videoIn = in;
+            frameThread = new Thread(() -> frameLoop(videoChannel, videoIn), "scrcpy frames");
+            frameThread.start();
+
+            sendDisplayPower(displayPower);
+            runOnUiThread(() -> {
+                progress.setVisibility(View.GONE);
+                status.setText(getString(R.string.scrcpy_ready));
+            });
+        } catch (Exception e) {
+            String message = e.getMessage();
+            if (message == null) message = e.getClass().getSimpleName();
+            fail(message);
+        }
+    }
+
+    private void fail(String message) {
+        scrcpyRunning = false;
+        runOnUiThread(() -> {
+            progress.setVisibility(View.GONE);
+            status.setText(message);
+            Toast.makeText(ScrcpyActivity.this, message, Toast.LENGTH_LONG).show();
+        });
+    }
+
+    private void pushServer(AdbClient client) throws Exception {
+        File jar = new File(getCacheDir(), SC_SERVER_ASSET);
+        if (jar.length() == 0) {
+            try (InputStream in = getAssets().open(SC_SERVER_ASSET);
+                 OutputStream out = new FileOutputStream(jar)) {
+                byte[] buffer = new byte[16384];
+                int count;
+                while ((count = in.read(buffer)) > 0) out.write(buffer, 0, count);
+            }
+        }
+        try (AdbClient.SyncSession sync = client.openSync()) {
+            sync.send(SC_SERVER_PATH, MODE_REGULAR_FILE,
+                    System.currentTimeMillis() / 1000L, new FileInputStream(jar));
+        }
+    }
+
+    /** Retry until the server's local abstract socket accepts our connection. */
+    private AdbClient.Channel openLocal(AdbClient client, String name, long timeoutMs)
+            throws Exception {
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        Exception last = null;
+        while (System.currentTimeMillis() < deadline && scrcpyRunning) {
+            try {
+                AdbClient.Channel channel = client.openChannel("localabstract:" + name);
+                if (channel != null && !channel.isClosed()) return channel;
+                if (channel != null) channel.close();
+            } catch (Exception e) {
+                last = e;
+            }
+            Thread.sleep(250L);
+        }
+        if (last != null) throw last;
+        return null;
     }
 
     private void restartScrcpy() {
@@ -288,87 +334,91 @@ public class ScrcpyActivity extends BaseActivity {
     }
 
     private void frameLoop(final AdbClient.Channel video, final DataInputStream in) {
-        android.media.MediaCodec.BufferInfo info = new android.media.MediaCodec.BufferInfo();
+        MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         try {
             while (scrcpyRunning) {
                 long ptsAndFlags = in.readLong();
                 int size = in.readInt();
+                if (size < 0 || size > 32 * 1024 * 1024) {
+                    throw new IOException("Invalid frame size " + size);
+                }
                 byte[] data = new byte[size];
                 in.readFully(data);
                 boolean config = (ptsAndFlags >>> 63) != 0;
                 boolean keyFrame = (ptsAndFlags & (1L << 62)) != 0;
-                long frameFlags = ptsAndFlags & ~(1L << 63) & ~(1L << 62);
+                long pts = ptsAndFlags & ~(1L << 63) & ~(1L << 62);
+
+                MediaCodec decoder = codec;
+                if (decoder == null) continue;
                 int inputFlags = 0;
                 if (config) inputFlags |= MediaCodec.BUFFER_FLAG_CODEC_CONFIG;
                 if (keyFrame) inputFlags |= MediaCodec.BUFFER_FLAG_KEY_FRAME;
-                if (codec == null) continue;
-                int inputIndex = codec.dequeueInputBuffer(10000);
+
+                int inputIndex = decoder.dequeueInputBuffer(10000L);
                 if (inputIndex >= 0) {
-                    java.nio.ByteBuffer buffer = codec.getInputBuffer(inputIndex);
-                    buffer.clear();
-                    buffer.put(data, 0, data.length);
-                    buffer.flip();
-                    codec.queueInputBuffer(inputIndex, 0, data.length, frameFlags * 1000L, inputFlags);
+                    ByteBuffer buffer = decoder.getInputBuffer(inputIndex);
+                    if (buffer == null) {
+                        decoder.queueInputBuffer(inputIndex, 0, 0, pts, inputFlags);
+                    } else {
+                        buffer.clear();
+                        buffer.put(data, 0, Math.min(data.length, buffer.capacity()));
+                        int length = Math.min(data.length, buffer.capacity());
+                        decoder.queueInputBuffer(inputIndex, 0, length, pts, inputFlags);
+                    }
                 }
-                int outputIndex = codec.dequeueOutputBuffer(info, 10000);
-                if (outputIndex != MediaCodec.INFO_OUTPUT_FORMAT_CHANGED && outputIndex >= 0) {
-                    codec.releaseOutputBuffer(outputIndex, true);
+
+                int outputIndex;
+                while ((outputIndex = decoder.dequeueOutputBuffer(info, 0L)) >= 0) {
+                    decoder.releaseOutputBuffer(outputIndex, true);
                 }
             }
         } catch (Exception e) {
-            // The loop exits when the scrcpy session stops.
+            // The session ended or the decoder was released.
+        } finally {
+            try {
+                video.close();
+            } catch (Exception ignored) {
+            }
         }
     }
 
     private void stopScrcpy() {
-        stopScrcpyRequested = true;
         scrcpyRunning = false;
-        if (scrcpyControl != null && !scrcpyControl.isClosed()) {
-            try {
-                scrcpyControl.close();
-            } catch (Exception ignored) {
-            }
-        }
+        closeQuietly(scrcpyControl);
         scrcpyControl = null;
+        closeQuietly(scrcpyVideo);
+        scrcpyVideo = null;
         if (frameThread != null) {
             try {
-                frameThread.join(3000L);
+                frameThread.join(2000L);
             } catch (InterruptedException ignored) {
             }
+            frameThread = null;
         }
-        frameThread = null;
-        if (scrcpyServer != null && !scrcpyServer.isClosed()) {
-            try {
-                scrcpyServer.close();
-            } catch (Exception ignored) {
-            }
-        }
+        closeQuietly(scrcpyServer);
         scrcpyServer = null;
         releaseCodec();
     }
 
-    private void releaseCodec() {
-        if (codec != null) {
-            try {
-                codec.stop();
-            } catch (Exception ignored) {
-            }
-            try {
-                codec.release();
-            } catch (Exception ignored) {
-            }
-            codec = null;
+    private static void closeQuietly(AdbClient.Channel channel) {
+        if (channel == null) return;
+        try {
+            channel.close();
+        } catch (Exception ignored) {
         }
-        synchronized (surfaceLock) {
-            surfaceReady = false;
-            Surface oldSurface = surface;
-            surface = null;
-            surfaceLock.notifyAll();
-            if (oldSurface != null) {
-                try {
-                    oldSurface.release();
-                } catch (Exception ignored) {
-                }
+    }
+
+    private void releaseCodec() {
+        MediaCodec decoder = codec;
+        codec = null;
+        if (decoder != null) {
+            try {
+                decoder.stop();
+            } catch (Exception ignored) {
+            }
+            try {
+                decoder.release();
+            } catch (Exception ignored) {
             }
         }
     }
@@ -376,9 +426,8 @@ public class ScrcpyActivity extends BaseActivity {
     @Override
     protected void onDestroy() {
         stopScrcpy();
-        scrcpyControlWriter.shutdownNow();
+        controlWriter.shutdownNow();
         if (surfaceHolder != null) surfaceHolder.removeCallback(surfaceCallback);
-        releaseCodec();
         super.onDestroy();
     }
 
@@ -390,8 +439,7 @@ public class ScrcpyActivity extends BaseActivity {
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
-        int id = item.getItemId();
-        if (id == R.id.scrcpy_action_back) {
+        if (item.getItemId() == R.id.scrcpy_action_back) {
             sendBackKey();
             return true;
         }

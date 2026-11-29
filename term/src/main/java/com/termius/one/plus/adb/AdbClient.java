@@ -528,12 +528,45 @@ public final class AdbClient {
         }
 
         /** Raw socket streams used by the scrcpy control/video channels. */
-        public java.io.InputStream getInputStream() {
-            return AdbClient.this.input;
+        public java.io.InputStream openStream() {
+            return new ChannelInputStream();
         }
 
-        public java.io.OutputStream getOutputStream() {
-            return AdbClient.this.output;
+        /** Blocking stream view over this channel's incoming chunks. */
+        private final class ChannelInputStream extends java.io.InputStream {
+            private byte[] buffer;
+            private int offset;
+
+            @Override
+            public int read() throws IOException {
+                byte[] one = new byte[1];
+                int count = read(one, 0, 1);
+                return count <= 0 ? -1 : (one[0] & 0xff);
+            }
+
+            @Override
+            public int read(byte[] target, int targetOffset, int length) throws IOException {
+                if (length == 0) return 0;
+                while (buffer == null || offset >= buffer.length) {
+                    byte[] next;
+                    try {
+                        next = take(500L);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException("Interrupted while reading ADB channel", e);
+                    }
+                    if (next == null) {
+                        if (channelClosed) return -1;
+                        continue;
+                    }
+                    buffer = next;
+                    offset = 0;
+                }
+                int count = Math.min(length, buffer.length - offset);
+                System.arraycopy(buffer, offset, target, targetOffset, count);
+                offset += count;
+                return count;
+            }
         }
 
         @Override
