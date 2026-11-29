@@ -133,8 +133,8 @@ public class AdbScreenActivity extends BaseActivity {
             return;
         }
         try {
-            byte[] png = normalizeNewlines(
-                    AdbManager.getInstance().require().execBytes("screencap -p", FRAME_TIMEOUT_MS));
+            byte[] png = AdbManager.getInstance().require()
+                    .execBytes("screencap -p", FRAME_TIMEOUT_MS);
             Bitmap bitmap = BitmapFactory.decodeByteArray(png, 0, png.length);
             if (bitmap == null) {
                 throw new AdbException("Unexpected screenshot data from device");
@@ -326,22 +326,6 @@ public class AdbScreenActivity extends BaseActivity {
                 }
             });
         });
-    }
-
-    /** ADB shell channels may translate LF to CRLF; drop only CRs that precede LF. */
-    private static byte[] normalizeNewlines(byte[] raw) {
-        int removed = 0;
-        for (int i = 0; i + 1 < raw.length; i++) {
-            if (raw[i] == '\r' && raw[i + 1] == '\n') removed++;
-        }
-        if (removed == 0) return raw;
-        byte[] clean = new byte[raw.length - removed];
-        int out = 0;
-        for (int i = 0; i < raw.length; i++) {
-            if (raw[i] == '\r' && i + 1 < raw.length && raw[i + 1] == '\n') continue;
-            clean[out++] = raw[i];
-        }
-        return clean;
     }
 
     @Override

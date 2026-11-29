@@ -94,7 +94,6 @@
             android:exported="false"
             android:label="@string/adb_screen_live"
             android:parentActivityName="com.termius.one.plus.adb.AdbConnectActivity"
-            android:screenOrientation="fullSensor"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize">
             <meta-data
                 android:name="android.support.PARENT_ACTIVITY"

@@ -10,8 +10,8 @@ android {
 
         vectorDrawables.useSupportLibrary = true
 
-        versionCode 366
-        versionName '3.6.6'
+        versionCode 367
+        versionName '3.6.7'
 
         externalNativeBuild {
             cmake {
