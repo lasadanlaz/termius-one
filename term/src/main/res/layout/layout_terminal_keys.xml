@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+ * Termius-style on-screen key bar shown above the soft keyboard.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+-->
+
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/key_bar"
+    android:layout_width="match_parent"
+    android:layout_height="42dp"
+    android:background="@drawable/bg_nav_bar"
+    android:orientation="horizontal"
+    android:paddingStart="4dp"
+    android:paddingTop="5dp"
+    android:paddingEnd="4dp"
+    android:paddingBottom="5dp">
+
+    <TextView
+        android:id="@+id/key_ctrl"
+        style="@style/Widget.Termius.Key"
+        android:text="@string/key_ctrl" />
+
+    <TextView
+        android:id="@+id/key_alt"
+        style="@style/Widget.Termius.Key"
+        android:text="@string/key_alt" />
+
+    <TextView
+        android:id="@+id/key_tab"
+        style="@style/Widget.Termius.Key"
+        android:text="@string/key_tab" />
+
+    <TextView
+        android:id="@+id/key_esc"
+        style="@style/Widget.Termius.Key"
+        android:text="@string/key_esc" />
+
+    <TextView
+        android:id="@+id/key_left"
+        style="@style/Widget.Termius.Key"
+        android:text="@string/key_left" />
+
+    <TextView
+        android:id="@+id/key_up"
+        style="@style/Widget.Termius.Key"
+        android:text="@string/key_up" />
+
+    <TextView
+        android:id="@+id/key_down"
+        style="@style/Widget.Termius.Key"
+        android:text="@string/key_down" />
+
+    <TextView
+        android:id="@+id/key_right"
+        style="@style/Widget.Termius.Key"
+        android:text="@string/key_right" />
+</LinearLayout>
