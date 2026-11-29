@@ -47,7 +47,7 @@
             android:ellipsize="end"
             android:maxLines="2"
             android:padding="10dp"
-            android:text="@string/adb_scrcpy_starting"
+            android:text="@string/scrcpy_starting"
             android:textColor="@color/text_secondary"
             android:textSize="12sp" />
     </FrameLayout>
