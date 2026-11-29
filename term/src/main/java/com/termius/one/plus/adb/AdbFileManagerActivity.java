@@ -128,8 +128,8 @@ public class AdbFileManagerActivity extends BaseActivity {
     protected void onResume() {
         super.onResume();
         if (!AdbManager.getInstance().isConnected()) {
+            status.setText(R.string.adb_host_required);
             Toast.makeText(this, R.string.adb_host_required, Toast.LENGTH_LONG).show();
-            finish();
             return;
         }
         refresh();

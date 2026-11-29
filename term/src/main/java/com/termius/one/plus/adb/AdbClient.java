@@ -176,6 +176,10 @@ public final class AdbClient {
                     channel.onReady(packet.arg0);
                 } else if ("WRTE".equals(packet.command)) {
                     channel.onData(packet.data);
+                    // ADB flow control: the peer stops sending after one WRITE
+                    // until we acknowledge it. Without this, sync LIST and
+                    // interactive shell output stall after the first chunk.
+                    channel.acknowledge(packet.arg0);
                 } else if ("CLSE".equals(packet.command)) {
                     channel.onClose();
                     channels.remove(packet.arg1);
@@ -295,7 +299,10 @@ public final class AdbClient {
         putU32(header, 4, arg0);
         putU32(header, 8, arg1);
         putU32(header, 12, data.length);
-        putU32(header, 16, checksum(data));
+        // Only the initial CNXN/AUTH packets carry a legacy checksum. Once
+        // ADB v2 is negotiated adbd expects data_check to be zero.
+        boolean handshake = "CNXN".equals(command) || "AUTH".equals(command);
+        putU32(header, 16, handshake ? checksum(data) : 0L);
         putU32(header, 20, commandInt(command) ^ 0xffffffffL);
 
         synchronized (writeLock) {
@@ -411,6 +418,16 @@ public final class AdbClient {
 
         void onData(byte[] data) {
             if (data.length > 0) incoming.add(data);
+        }
+
+        void acknowledge(int remote) {
+            if (channelClosed) return;
+            int peer = remote >= 0 ? remote : remoteId;
+            if (peer < 0) return;
+            try {
+                sendPacket("OKAY", id, peer, new byte[0]);
+            } catch (IOException ignored) {
+            }
         }
 
         void onClose() {
