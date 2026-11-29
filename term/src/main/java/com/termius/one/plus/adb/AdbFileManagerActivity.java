@@ -22,7 +22,6 @@ import android.provider.OpenableColumns;
 import android.text.TextUtils;
 import android.view.Menu;
 import android.view.MenuItem;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
@@ -124,57 +123,8 @@ public class AdbFileManagerActivity extends BaseActivity {
     private boolean sortAscending = true;
     private boolean dirsFirst = true;
     private boolean clipboardCut;
+    private boolean markMode;
     private String searchQuery = "";
-
-    /**
-     * Swipe right on a row to mark it, swipe left to unmark it.  The listener returns
-     * false so normal taps and long-presses keep working; the mark is applied on UP to
-     * avoid rebinding the list in the middle of a gesture.
-     */
-    private final View.OnTouchListener swipeToMarkListener = new View.OnTouchListener() {
-        private float downX;
-        private float downY;
-        private int pendingMark;
-        private AdbFile pendingFile;
-
-        @Override
-        public boolean onTouch(View view, MotionEvent event) {
-            switch (event.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    downX = event.getX();
-                    downY = event.getY();
-                    pendingMark = 0;
-                    pendingFile = null;
-                    break;
-                case MotionEvent.ACTION_MOVE:
-                    if (pendingMark == 0) {
-                        float dx = event.getX() - downX;
-                        float dy = event.getY() - downY;
-                        if (Math.abs(dx) > dp(56) && Math.abs(dx) > Math.abs(dy) * 1.5f) {
-                            pendingMark = dx > 0 ? 1 : -1;
-                            pendingFile = (AdbFile) view.getTag();
-                        }
-                    }
-                    break;
-                case MotionEvent.ACTION_UP:
-                    if (pendingMark != 0 && pendingFile != null) {
-                        toggleMark(pendingFile, pendingMark > 0);
-                    }
-                    pendingMark = 0;
-                    pendingFile = null;
-                    break;
-                case MotionEvent.ACTION_CANCEL:
-                    pendingMark = 0;
-                    pendingFile = null;
-                    break;
-            }
-            return false;
-        }
-    };
-
-    private int dp(int value) {
-        return Math.round(getResources().getDisplayMetrics().density * value);
-    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -290,6 +240,10 @@ public class AdbFileManagerActivity extends BaseActivity {
         menu.findItem(R.id.adb_action_sort_ascending).setChecked(sortAscending);
         menu.findItem(R.id.adb_action_sort_dirs_first).setChecked(dirsFirst);
         menu.findItem(R.id.adb_action_show_hidden).setChecked(showHidden);
+        MenuItem markItem = menu.findItem(R.id.adb_action_mark_mode);
+        markItem.setChecked(markMode);
+        markItem.setTitle(markMode
+                ? R.string.adb_files_mark_mode_done : R.string.adb_files_mark_mode);
         return super.onPrepareOptionsMenu(menu);
     }
 
@@ -333,6 +287,8 @@ public class AdbFileManagerActivity extends BaseActivity {
             copyPath();
         } else if (id == R.id.adb_action_select_all) {
             markAll();
+        } else if (id == R.id.adb_action_mark_mode) {
+            setMarkMode(!markMode);
         } else {
             return super.onOptionsItemSelected(item);
         }
@@ -495,8 +451,12 @@ public class AdbFileManagerActivity extends BaseActivity {
         return dot > 0 ? name.substring(dot) : "";
     }
 
-    /** Single tap always opens a folder (or selects a file), like a normal file manager. */
+    /** In mark mode a tap toggles the mark; otherwise it opens the folder or selects the file. */
     private void onFileClick(AdbFile file) {
+        if (markMode) {
+            toggleMark(file, !markedPaths.contains(file.path));
+            return;
+        }
         if (file.isDirectory()) {
             setPath(file.path);
         } else {
@@ -506,8 +466,21 @@ public class AdbFileManagerActivity extends BaseActivity {
     }
 
     private void onFileLongClick(AdbFile file) {
+        if (markMode) {
+            toggleMark(file, !markedPaths.contains(file.path));
+            return;
+        }
         selected = file;
         showFileActions(file);
+    }
+
+    private void setMarkMode(boolean enabled) {
+        markMode = enabled;
+        if (!enabled) markedPaths.clear();
+        listAdapter.notifyDataSetChanged();
+        gridAdapter.notifyDataSetChanged();
+        updateSelectionUi();
+        invalidateOptionsMenu();
     }
 
     private void toggleMark(AdbFile file, boolean marked) {
@@ -523,10 +496,12 @@ public class AdbFileManagerActivity extends BaseActivity {
 
     private void markAll() {
         if (entries.isEmpty()) return;
+        markMode = true;
         for (AdbFile file : entries) markedPaths.add(file.path);
         listAdapter.notifyDataSetChanged();
         gridAdapter.notifyDataSetChanged();
         updateSelectionUi();
+        invalidateOptionsMenu();
         String message = getString(R.string.adb_files_mark_all_done, markedPaths.size());
         status.setText(message);
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
@@ -541,10 +516,11 @@ public class AdbFileManagerActivity extends BaseActivity {
     }
 
     private void updateSelectionUi() {
-        boolean selecting = !markedPaths.isEmpty();
+        boolean selecting = markMode;
         normalBar.setVisibility(selecting ? View.GONE : View.VISIBLE);
         selectionBar.setVisibility(selecting ? View.VISIBLE : View.GONE);
         selectionCount.setText(getString(R.string.adb_files_marked, markedPaths.size()));
+        updateControls();
     }
 
     private void confirmDeleteMarked() {
@@ -928,9 +904,10 @@ public class AdbFileManagerActivity extends BaseActivity {
         newFileButton.setEnabled(enabled);
         uploadButton.setEnabled(enabled);
         downloadButton.setEnabled(enabled);
-        selectionDownloadButton.setEnabled(enabled);
-        deleteMarkedButton.setEnabled(enabled);
-        clearMarksButton.setEnabled(enabled);
+        boolean hasMarks = !markedPaths.isEmpty();
+        selectionDownloadButton.setEnabled(enabled && hasMarks);
+        deleteMarkedButton.setEnabled(enabled && hasMarks);
+        clearMarksButton.setEnabled(enabled && hasMarks);
     }
 
     private interface Work {
@@ -963,8 +940,6 @@ public class AdbFileManagerActivity extends BaseActivity {
             ((TextView) view.findViewById(R.id.adb_row_name)).setText(file.name);
             ((TextView) view.findViewById(R.id.adb_row_desc)).setText(description(file));
             view.setActivated(markedPaths.contains(file.path));
-            view.setTag(file);
-            view.setOnTouchListener(swipeToMarkListener);
             view.setOnClickListener(v -> onFileClick(file));
             view.setOnLongClickListener(v -> {
                 onFileLongClick(file);

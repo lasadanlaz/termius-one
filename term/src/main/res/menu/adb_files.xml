@@ -69,6 +69,12 @@
         app:showAsAction="never" />
 
     <item
+        android:id="@+id/adb_action_mark_mode"
+        android:checkable="true"
+        android:title="@string/adb_files_mark_mode"
+        app:showAsAction="never" />
+
+    <item
         android:id="@+id/adb_action_select_all"
         android:title="@string/adb_files_mark_all"
         app:showAsAction="never" />

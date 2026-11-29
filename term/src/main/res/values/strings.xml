@@ -326,6 +326,8 @@
     <string name="adb_files_download_done">Downloaded %1$s</string>
     <string name="adb_files_delete_done">Deleted %1$s</string>
     <string name="adb_files_mark">Mark item</string>
+    <string name="adb_files_mark_mode">Mark</string>
+    <string name="adb_files_mark_mode_done">Done marking</string>
     <string name="adb_files_mark_all">Mark all</string>
     <string name="adb_files_clear_marks">Clear marks</string>
     <string name="adb_files_delete_marked">Delete marked</string>
