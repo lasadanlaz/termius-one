@@ -124,6 +124,7 @@ public class ScrcpyActivity extends BaseActivity {
             return;
         }
 
+        scrcpySurface.setZOrderMediaOverlay(true);
         surfaceHolder = scrcpySurface.getHolder();
         surfaceHolder.addCallback(surfaceCallback);
         startScrcpy();
@@ -135,6 +136,7 @@ public class ScrcpyActivity extends BaseActivity {
             synchronized (surfaceLock) {
                 surface = holder.getSurface();
                 surfaceReady = surface != null && surface.isValid();
+                Log.i(TAG, "surface created valid=" + surfaceReady);
                 surfaceLock.notifyAll();
             }
         }
@@ -271,6 +273,7 @@ public class ScrcpyActivity extends BaseActivity {
                 throw new IOException("Invalid video size " + width + "x" + height);
             }
 
+            Log.i(TAG, "decoder surface valid=" + (surface != null && surface.isValid()));
             MediaFormat format = MediaFormat.createVideoFormat("video/avc", width, height);
             synchronized (surfaceLock) {
                 long deadline = System.currentTimeMillis() + 8000L;
