@@ -30,6 +30,7 @@ import android.widget.EditText;
 import android.widget.GridView;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.ProgressBar;
@@ -46,16 +47,25 @@ import com.termius.one.plus.R;
 
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Material Files-inspired file manager for an ADB target: breadcrumbs, search,
- * list/grid views, sorting, multi-selection and remote file operations.
+ * Material Files-style file manager for an ADB target.
+ *
+ * <p>Folder navigation, multi-select (checkbox = mark for deletion), copy/cut/paste,
+ * rename, properties, search, sorting and upload/download all run over the embedded
+ * ADB connection.  The implementation deliberately uses plain Android widgets so it
+ * stays compatible with the project's older Android Gradle plugin.</p>
  */
 public class AdbFileManagerActivity extends BaseActivity {
 
@@ -68,11 +78,17 @@ public class AdbFileManagerActivity extends BaseActivity {
     private static final int SORT_MODIFIED = 2;
     private static final int SORT_TYPE = 3;
 
+    private static final SimpleDateFormat DATE_FORMAT =
+            new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
+
     private final List<AdbFile> allEntries = new ArrayList<>();
     private final List<AdbFile> entries = new ArrayList<>();
     private final Set<String> markedPaths = new LinkedHashSet<>();
     private final List<String> clipboardPaths = new ArrayList<>();
     private final List<AdbFile> pendingDownloads = new ArrayList<>();
+    private final ExecutorService executor = Executors.newSingleThreadExecutor(
+            runnable -> new Thread(runnable, "ADB files"));
+    private final AtomicInteger activeOps = new AtomicInteger();
 
     private Toolbar toolbar;
     private EditText pathField;
@@ -103,8 +119,7 @@ public class AdbFileManagerActivity extends BaseActivity {
     private FileAdapter listAdapter;
     private FileAdapter gridAdapter;
     private AdbFile selected;
-    private boolean busy;
-    private boolean controlsEnabled = true;
+    private int listGeneration;
 
     private boolean gridViewMode;
     private boolean showHidden;
@@ -153,8 +168,9 @@ public class AdbFileManagerActivity extends BaseActivity {
         gridAdapter = new FileAdapter(R.layout.adb_file_grid_item);
         listView.setAdapter(listAdapter);
         gridView.setAdapter(gridAdapter);
-        listView.setEmptyView(empty);
-        gridView.setEmptyView(empty);
+        // Do NOT use setEmptyView(): two AdapterViews sharing one empty view make each
+        // other visible via updateEmptyStatus(), which let the hidden grid cover the
+        // list and swallow folder taps.  Empty state is managed in applySortAndFilter().
         listView.setOnItemClickListener((parent, view, position, id) ->
                 onFileClick(entries.get(position)));
         gridView.setOnItemClickListener((parent, view, position, id) ->
@@ -183,6 +199,7 @@ public class AdbFileManagerActivity extends BaseActivity {
         clearMarksButton.setOnClickListener(v -> clearMarks());
 
         updateSelectionUi();
+        updateControls();
     }
 
     @Override
@@ -194,6 +211,12 @@ public class AdbFileManagerActivity extends BaseActivity {
             return;
         }
         refresh();
+    }
+
+    @Override
+    protected void onDestroy() {
+        executor.shutdownNow();
+        super.onDestroy();
     }
 
     @Override
@@ -216,7 +239,6 @@ public class AdbFileManagerActivity extends BaseActivity {
 
             @Override
             public boolean onQueryTextChange(String newText) {
-                // Live filtering is cheap; submitting performs a remote find.
                 searchQuery = newText == null ? "" : newText.trim();
                 applySortAndFilter();
                 return false;
@@ -289,17 +311,28 @@ public class AdbFileManagerActivity extends BaseActivity {
     private void switchView() {
         listView.setVisibility(gridViewMode ? View.GONE : View.VISIBLE);
         gridView.setVisibility(gridViewMode ? View.VISIBLE : View.GONE);
+        updateEmptyView();
     }
 
     private String currentPath() {
         String path = pathField.getText().toString().trim();
-        return path.isEmpty() ? "/" : path;
+        return TextUtils.isEmpty(path) ? "/" : path;
     }
 
     private void setPath(String path) {
-        pathField.setText(path);
+        String normalized = normalizePath(path);
+        pathField.setText(normalized);
         searchQuery = "";
         refresh();
+    }
+
+    private static String normalizePath(String path) {
+        if (TextUtils.isEmpty(path)) return "/";
+        String result = path.trim();
+        while (result.length() > 1 && result.endsWith("/")) {
+            result = result.substring(0, result.length() - 1);
+        }
+        return result.startsWith("/") ? result : "/" + result;
     }
 
     private static String parentOf(String path) {
@@ -320,7 +353,8 @@ public class AdbFileManagerActivity extends BaseActivity {
             TextView separator = new TextView(this);
             separator.setText("›");
             separator.setTextColor(getResources().getColor(R.color.text_tertiary));
-            separator.setPadding(4, 0, 4, 0);
+            separator.setPadding(2, 0, 2, 0);
+            separator.setTextSize(15);
             breadcrumbs.addView(separator);
             addBreadcrumb(segment, cumulative);
         }
@@ -332,20 +366,23 @@ public class AdbFileManagerActivity extends BaseActivity {
         view.setText(label);
         view.setTextColor(getResources().getColor(R.color.accent));
         view.setTextSize(13);
-        view.setPadding(4, 8, 4, 8);
+        view.setPadding(6, 8, 6, 8);
         view.setBackgroundResource(android.R.drawable.list_selector_background);
         view.setOnClickListener(v -> setPath(target));
         breadcrumbs.addView(view);
     }
 
+    /** Reload the current directory.  Rapid folder taps always keep the newest request. */
     private void refresh() {
         final String path = currentPath();
+        final int generation = ++listGeneration;
         runBackground(getString(R.string.adb_files_loaded, 0, path), () -> {
             AdbClient client = AdbManager.getInstance().require();
             try (AdbClient.SyncSession sync = client.openSync()) {
                 return sync.list(path);
             }
         }, result -> {
+            if (generation != listGeneration) return;
             @SuppressWarnings("unchecked")
             List<AdbFile> files = (List<AdbFile>) result;
             allEntries.clear();
@@ -362,8 +399,10 @@ public class AdbFileManagerActivity extends BaseActivity {
 
     private void searchRemote(String query) {
         final String base = currentPath();
+        final int generation = ++listGeneration;
         runBackground(getString(R.string.adb_files_searching, query), () ->
                 AdbManager.getInstance().require().search(base, query), result -> {
+            if (generation != listGeneration) return;
             @SuppressWarnings("unchecked")
             List<AdbFile> files = (List<AdbFile>) result;
             allEntries.clear();
@@ -388,6 +427,12 @@ public class AdbFileManagerActivity extends BaseActivity {
         Collections.sort(entries, this::compareFiles);
         listAdapter.notifyDataSetChanged();
         gridAdapter.notifyDataSetChanged();
+        updateEmptyView();
+    }
+
+    private void updateEmptyView() {
+        boolean show = entries.isEmpty() && TextUtils.isEmpty(searchQuery);
+        empty.setVisibility(show ? View.VISIBLE : View.GONE);
     }
 
     private int compareFiles(AdbFile a, AdbFile b) {
@@ -403,9 +448,7 @@ public class AdbFileManagerActivity extends BaseActivity {
                 result = Long.compare(a.mtime, b.mtime);
                 break;
             case SORT_TYPE:
-                String aExt = extensionOf(a.name);
-                String bExt = extensionOf(b.name);
-                result = aExt.compareToIgnoreCase(bExt);
+                result = extensionOf(a.name).compareToIgnoreCase(extensionOf(b.name));
                 break;
             default:
                 result = a.name.compareToIgnoreCase(b.name);
@@ -420,6 +463,7 @@ public class AdbFileManagerActivity extends BaseActivity {
         return dot > 0 ? name.substring(dot) : "";
     }
 
+    /** Single tap always opens a folder (or selects a file), like a normal file manager. */
     private void onFileClick(AdbFile file) {
         if (file.isDirectory()) {
             setPath(file.path);
@@ -471,7 +515,6 @@ public class AdbFileManagerActivity extends BaseActivity {
         normalBar.setVisibility(selecting ? View.GONE : View.VISIBLE);
         selectionBar.setVisibility(selecting ? View.VISIBLE : View.GONE);
         selectionCount.setText(getString(R.string.adb_files_marked, markedPaths.size()));
-        setControlsEnabled(controlsEnabled);
     }
 
     private void confirmDeleteMarked() {
@@ -511,7 +554,7 @@ public class AdbFileManagerActivity extends BaseActivity {
         clipboardPaths.addAll(paths);
         clipboardCut = cut;
         status.setText(cut ? R.string.adb_files_cut : R.string.adb_files_copy);
-        updateSelectionUi();
+        updateControls();
     }
 
     private void pasteClipboard() {
@@ -662,24 +705,41 @@ public class AdbFileManagerActivity extends BaseActivity {
 
     private void showFileActions(AdbFile file) {
         int[] actions = file.isDirectory()
-                ? new int[]{R.string.adb_files_action_delete, R.string.adb_files_rename,
-                R.string.adb_files_properties}
-                : new int[]{R.string.adb_files_action_download, R.string.adb_files_action_delete,
-                R.string.adb_files_rename, R.string.adb_files_properties};
+                ? new int[]{R.string.adb_files_action_open, R.string.adb_files_copy,
+                R.string.adb_files_cut, R.string.adb_files_rename,
+                R.string.adb_files_copy_path, R.string.adb_files_properties,
+                R.string.adb_files_action_delete}
+                : new int[]{R.string.adb_files_action_download, R.string.adb_files_copy,
+                R.string.adb_files_cut, R.string.adb_files_rename,
+                R.string.adb_files_copy_path, R.string.adb_files_properties,
+                R.string.adb_files_action_delete};
         CharSequence[] labels = new CharSequence[actions.length];
         for (int i = 0; i < actions.length; i++) labels[i] = getString(actions[i]);
         new AlertDialog.Builder(this)
                 .setTitle(file.name)
                 .setItems(labels, (dialog, which) -> {
-                    if (actions[which] == R.string.adb_files_action_download) {
+                    int action = actions[which];
+                    if (action == R.string.adb_files_action_open) {
+                        setPath(file.path);
+                    } else if (action == R.string.adb_files_action_download) {
                         pendingDownloads.clear();
                         pendingDownloads.add(file);
                         pickDownloadFolder();
-                    } else if (actions[which] == R.string.adb_files_action_delete) {
+                    } else if (action == R.string.adb_files_action_delete) {
                         confirmDelete(file);
-                    } else if (actions[which] == R.string.adb_files_rename) {
+                    } else if (action == R.string.adb_files_copy) {
+                        selected = file;
+                        copySelection(false);
+                    } else if (action == R.string.adb_files_cut) {
+                        selected = file;
+                        copySelection(true);
+                    } else if (action == R.string.adb_files_rename) {
                         renameSelected();
+                    } else if (action == R.string.adb_files_copy_path) {
+                        selected = file;
+                        copyPath();
                     } else {
+                        selected = file;
                         showProperties();
                     }
                 })
@@ -811,15 +871,12 @@ public class AdbFileManagerActivity extends BaseActivity {
         return last == null ? null : last.replaceAll("^\\d+[-:]", "");
     }
 
-    /** Run one ADB operation off the UI thread and publish the result. */
+    /** Run one ADB operation off the UI thread; stale list results are discarded. */
     private void runBackground(String message, Work work, OnDone onDone) {
-        if (busy) return;
-        busy = true;
-        progress.setVisibility(View.VISIBLE);
+        activeOps.incrementAndGet();
+        updateControls();
         status.setText(message);
-        setControlsEnabled(false);
-
-        new Thread(() -> {
+        executor.execute(() -> {
             Object result = null;
             String error = null;
             try {
@@ -831,9 +888,8 @@ public class AdbFileManagerActivity extends BaseActivity {
             final Object value = result;
             final String failure = error;
             runOnUiThread(() -> {
-                busy = false;
-                progress.setVisibility(View.GONE);
-                setControlsEnabled(true);
+                activeOps.decrementAndGet();
+                updateControls();
                 if (failure == null) {
                     if (onDone != null) onDone.accept(value);
                 } else {
@@ -841,11 +897,12 @@ public class AdbFileManagerActivity extends BaseActivity {
                     Toast.makeText(this, failure, Toast.LENGTH_LONG).show();
                 }
             });
-        }, "ADB files").start();
+        });
     }
 
-    private void setControlsEnabled(boolean enabled) {
-        controlsEnabled = enabled;
+    private void updateControls() {
+        boolean enabled = activeOps.get() == 0;
+        progress.setVisibility(enabled ? View.GONE : View.VISIBLE);
         upButton.setEnabled(enabled);
         goButton.setEnabled(enabled);
         refreshButton.setEnabled(enabled);
@@ -874,24 +931,37 @@ public class AdbFileManagerActivity extends BaseActivity {
     }
 
     private final class FileAdapter extends ArrayAdapter<AdbFile> {
+        private final int layout;
+
         FileAdapter(int layout) {
             super(AdbFileManagerActivity.this, layout, R.id.adb_row_name, entries);
+            this.layout = layout;
         }
 
         @Override
         public View getView(int position, View convertView, ViewGroup parent) {
             View view = super.getView(position, convertView, parent);
             AdbFile file = getItem(position);
+            ImageView icon = view.findViewById(R.id.adb_row_icon);
+            icon.setImageResource(file.isDirectory()
+                    ? R.drawable.fs_directory_24dp : R.drawable.fs_file_24dp);
+            ((TextView) view.findViewById(R.id.adb_row_name)).setText(file.name);
+            ((TextView) view.findViewById(R.id.adb_row_desc)).setText(description(file));
             CheckBox mark = view.findViewById(R.id.adb_row_mark);
             mark.setOnCheckedChangeListener(null);
             mark.setChecked(markedPaths.contains(file.path));
             mark.setOnCheckedChangeListener((button, checked) -> toggleMark(file, checked));
-            ((TextView) view.findViewById(R.id.adb_row_kind)).setText(
-                    file.isDirectory() ? R.string.adb_files_dir : R.string.adb_files_file);
-            TextView size = view.findViewById(R.id.adb_row_size);
-            size.setText(file.isDirectory() ? "" : humanSize(file.size));
+            ImageButton menu = view.findViewById(R.id.adb_row_menu);
+            if (menu != null) menu.setOnClickListener(v -> showFileActions(file));
             return view;
         }
+    }
+
+    private String description(AdbFile file) {
+        String date = DATE_FORMAT.format(new Date(file.mtime * 1000L));
+        return file.isDirectory()
+                ? getString(R.string.adb_files_desc_dir, date)
+                : getString(R.string.adb_files_desc_file, humanSize(file.size), date);
     }
 
     private static String humanSize(long bytes) {

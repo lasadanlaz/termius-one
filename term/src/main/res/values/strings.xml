@@ -377,7 +377,11 @@
     <string name="adb_files_downloading_many">Downloading %1$d file(s)…</string>
     <string name="adb_files_new_folder_hint">Folder name</string>
     <string name="adb_files_action_download">Download to device</string>
+    <string name="adb_files_action_open">Open folder</string>
     <string name="adb_files_action_delete">Delete</string>
+    <string name="adb_files_more">File actions</string>
+    <string name="adb_files_desc_dir">Folder • %1$s</string>
+    <string name="adb_files_desc_file">%1$s • %2$s</string>
     <string name="adb_files_dir">DIR</string>
     <string name="adb_files_file">FILE</string>
     <string name="home_adb">ADB</string>

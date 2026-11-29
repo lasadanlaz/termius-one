@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
- * Material-style file manager for ADB targets.
+ * Material Files-inspired file manager screen for ADB targets.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -143,11 +143,12 @@
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="8dp"
-            android:paddingTop="8dp"
+            android:paddingTop="6dp"
             android:paddingEnd="8dp"
-            android:paddingBottom="8dp">
+            android:paddingBottom="6dp">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/adb_refresh"
@@ -158,7 +159,8 @@
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
                 android:text="@string/adb_files_refresh"
-                android:textSize="12sp" />
+                android:textSize="12sp"
+                app:icon="@drawable/ic_mf_refresh" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/adb_new_folder"
@@ -169,7 +171,8 @@
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
                 android:text="@string/adb_files_new_folder"
-                android:textSize="12sp" />
+                android:textSize="12sp"
+                app:icon="@drawable/ic_tm_plus" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/adb_new_file"
@@ -180,7 +183,8 @@
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
                 android:text="@string/adb_files_new_file"
-                android:textSize="12sp" />
+                android:textSize="12sp"
+                app:icon="@drawable/ic_tm_edit" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/adb_upload"
@@ -191,7 +195,8 @@
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
                 android:text="@string/adb_files_upload"
-                android:textSize="12sp" />
+                android:textSize="12sp"
+                app:icon="@drawable/ic_mf_upload" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/adb_download"
@@ -202,7 +207,8 @@
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
                 android:text="@string/adb_files_download"
-                android:textSize="12sp" />
+                android:textSize="12sp"
+                app:icon="@drawable/ic_mf_download" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/adb_mark_all"
@@ -213,7 +219,8 @@
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
                 android:text="@string/adb_files_mark_all"
-                android:textSize="12sp" />
+                android:textSize="12sp"
+                app:icon="@drawable/ic_tm_check" />
         </LinearLayout>
     </HorizontalScrollView>
 
@@ -232,9 +239,9 @@
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="8dp"
-            android:paddingTop="8dp"
+            android:paddingTop="6dp"
             android:paddingEnd="8dp"
-            android:paddingBottom="8dp">
+            android:paddingBottom="6dp">
 
             <TextView
                 android:id="@+id/adb_selection_count"
@@ -254,7 +261,8 @@
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
                 android:text="@string/adb_files_copy"
-                android:textSize="12sp" />
+                android:textSize="12sp"
+                app:icon="@drawable/ic_mf_copy" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/adb_cut"
@@ -265,7 +273,8 @@
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
                 android:text="@string/adb_files_cut"
-                android:textSize="12sp" />
+                android:textSize="12sp"
+                app:icon="@drawable/ic_mf_cut" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/adb_paste"
@@ -276,7 +285,8 @@
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
                 android:text="@string/adb_files_paste"
-                android:textSize="12sp" />
+                android:textSize="12sp"
+                app:icon="@drawable/ic_mf_paste" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/adb_delete_marked"
@@ -287,7 +297,8 @@
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
                 android:text="@string/adb_files_delete_marked"
-                android:textSize="12sp" />
+                android:textSize="12sp"
+                app:icon="@drawable/ic_tm_trash" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/adb_clear_marks"
@@ -298,7 +309,8 @@
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
                 android:text="@string/adb_files_clear_marks"
-                android:textSize="12sp" />
+                android:textSize="12sp"
+                app:icon="@drawable/ic_tm_close" />
         </LinearLayout>
     </HorizontalScrollView>
 

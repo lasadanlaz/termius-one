@@ -1,50 +1,71 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One file or folder row in the ADB file manager. -->
+<!-- Material Files-style two-line file row. -->
 
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
+    android:layout_height="72dp"
     android:background="?attr/selectableItemBackground"
     android:gravity="center_vertical"
-    android:minHeight="52dp"
     android:orientation="horizontal"
-    android:paddingStart="10dp"
-    android:paddingEnd="14dp">
+    android:paddingStart="8dp"
+    android:paddingEnd="6dp">
+
+    <FrameLayout
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:gravity="center">
+
+        <ImageView
+            android:id="@+id/adb_row_icon"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:layout_gravity="center"
+            android:contentDescription="@string/adb_files_mark"
+            android:tint="@color/accent" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/adb_row_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="middle"
+            android:maxLines="1"
+            android:singleLine="true"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/adb_row_desc"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp" />
+    </LinearLayout>
 
     <CheckBox
         android:id="@+id/adb_row_mark"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_marginStart="4dp"
+        android:buttonTint="@color/accent"
         android:contentDescription="@string/adb_files_mark"
-        android:minWidth="36dp"
-        android:minHeight="36dp" />
+        android:focusable="false" />
 
-    <TextView
-        android:id="@+id/adb_row_kind"
-        android:layout_width="44dp"
-        android:layout_height="22dp"
-        android:background="@drawable/bg_badge"
-        android:gravity="center"
-        android:textColor="@color/accent"
-        android:textSize="9sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:id="@+id/adb_row_name"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="12dp"
-        android:layout_weight="1"
-        android:ellipsize="middle"
-        android:maxLines="1"
-        android:textColor="@color/text_primary"
-        android:textSize="14sp" />
-
-    <TextView
-        android:id="@+id/adb_row_size"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
-        android:textColor="@color/text_tertiary"
-        android:textSize="11sp" />
+    <ImageButton
+        android:id="@+id/adb_row_menu"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/adb_files_more"
+        android:padding="6dp"
+        android:src="@drawable/ic_mf_more" />
 </LinearLayout>
