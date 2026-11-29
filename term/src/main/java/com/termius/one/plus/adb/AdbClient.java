@@ -34,7 +34,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
-import java.util.zip.CRC32;
 
 /**
  * Minimal embedded ADB-over-TCP client.
@@ -45,13 +44,14 @@ import java.util.zip.CRC32;
 public final class AdbClient {
 
     private static final String TAG = "AdbClient";
-    private static final int ADB_VERSION = 0x01000000;
+    private static final int ADB_VERSION = 0x01000001;
     private static final int MAX_DATA = 65536;
     private static final int SYNC_CHUNK = 4088;
     private static final int AUTH_TOKEN = 1;
     private static final int AUTH_SIGNATURE = 2;
     private static final int AUTH_PUBLICKEY = 3;
     private static final int CONNECT_TIMEOUT = 15000;
+    private static final int AUTH_TIMEOUT = 120000;
     private static final int IO_TIMEOUT = 60000;
 
     private final String host;
@@ -91,7 +91,8 @@ public final class AdbClient {
         try {
             socket = new Socket();
             socket.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT);
-            socket.setSoTimeout(CONNECT_TIMEOUT);
+            // Give the user time to approve the RSA key on the target device.
+            socket.setSoTimeout(AUTH_TIMEOUT);
             input = socket.getInputStream();
             output = socket.getOutputStream();
 
@@ -191,9 +192,10 @@ public final class AdbClient {
     /** Run a command in a remote shell and return its combined output. */
     public String exec(String command) throws AdbException {
         requireConnected();
-        Channel channel = openChannel("shell:");
+        // Embed the command in the service string: an interactive "shell:"
+        // channel can discard input sent before the shell is ready.
+        Channel channel = openChannel("exec:" + command + "\n");
         try {
-            channel.write((command + "\n").getBytes(StandardCharsets.UTF_8));
             ByteArrayOutputStream result = new ByteArrayOutputStream();
             byte[] chunk;
             while ((chunk = channel.take(IO_TIMEOUT)) != null) {
@@ -257,21 +259,20 @@ public final class AdbClient {
         long arg0 = u32(header, 4);
         long arg1 = u32(header, 8);
         long length = u32(header, 12);
-        long crc = u32(header, 16);
+        long dataCheck = u32(header, 16);
         long magic = u32(header, 20);
         if (length < 0 || length > 16 * 1024 * 1024) {
             throw new AdbException("Invalid ADB packet size");
         }
-        long expectedMagic = "CNXN".equals(command) ? 0x414e4f21L : (commandInt(command) ^ 0xffffffffL);
+        long expectedMagic = commandInt(command) ^ 0xffffffffL;
         if (magic != expectedMagic) {
             throw new AdbException("Corrupt ADB packet header");
         }
         byte[] data = new byte[(int) length];
         readFully(data, 0, data.length);
-        if (data.length > 0) {
-            CRC32 checksum = new CRC32();
-            checksum.update(data);
-            if (checksum.getValue() != crc) throw new AdbException("ADB packet checksum mismatch");
+        // Modern adbd sets data_check to 0; legacy peers send a simple byte sum.
+        if (dataCheck != 0 && dataCheck != checksum(data)) {
+            throw new AdbException("ADB packet checksum mismatch");
         }
         return new Packet(command, (int) arg0, (int) arg1, data);
     }
@@ -294,11 +295,8 @@ public final class AdbClient {
         putU32(header, 4, arg0);
         putU32(header, 8, arg1);
         putU32(header, 12, data.length);
-        CRC32 checksum = new CRC32();
-        checksum.update(data);
-        putU32(header, 16, checksum.getValue());
-        long magic = "CNXN".equals(command) ? 0x414e4f21L : (commandInt(command) ^ 0xffffffffL);
-        putU32(header, 20, magic);
+        putU32(header, 16, checksum(data));
+        putU32(header, 20, commandInt(command) ^ 0xffffffffL);
 
         synchronized (writeLock) {
             if (output == null) throw new IOException("ADB connection is not open");
@@ -314,6 +312,13 @@ public final class AdbClient {
                 | ((bytes[1] & 0xffL) << 8)
                 | ((bytes[2] & 0xffL) << 16)
                 | ((bytes[3] & 0xffL) << 24);
+    }
+
+    /** Legacy ADB data_check: a 32-bit sum of the unsigned payload bytes. */
+    private static long checksum(byte[] data) {
+        long sum = 0;
+        for (byte value : data) sum += value & 0xffL;
+        return sum & 0xffffffffL;
     }
 
     private static long u32(byte[] bytes, int offset) {

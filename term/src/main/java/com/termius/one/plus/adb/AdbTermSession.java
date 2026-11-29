@@ -111,7 +111,8 @@ public final class AdbTermSession extends TermSession {
             }
             AdbClient.Channel shell = adb.openShell();
             channel = shell;
-            shell.write("export TERM=xterm-256color\n".getBytes(StandardCharsets.UTF_8));
+            // Do not inject input here: the remote shell may not be ready yet
+            // and would discard it before showing the first prompt.
             startPumps(shell);
         } catch (Exception e) {
             Log.w(TAG, "ADB connection failed: " + messageOf(e), e);
