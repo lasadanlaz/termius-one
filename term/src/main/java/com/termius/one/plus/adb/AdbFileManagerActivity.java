@@ -22,6 +22,7 @@ import android.provider.OpenableColumns;
 import android.text.TextUtils;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
@@ -124,6 +125,56 @@ public class AdbFileManagerActivity extends BaseActivity {
     private boolean dirsFirst = true;
     private boolean clipboardCut;
     private String searchQuery = "";
+
+    /**
+     * Swipe right on a row to mark it, swipe left to unmark it.  The listener returns
+     * false so normal taps and long-presses keep working; the mark is applied on UP to
+     * avoid rebinding the list in the middle of a gesture.
+     */
+    private final View.OnTouchListener swipeToMarkListener = new View.OnTouchListener() {
+        private float downX;
+        private float downY;
+        private int pendingMark;
+        private AdbFile pendingFile;
+
+        @Override
+        public boolean onTouch(View view, MotionEvent event) {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downX = event.getX();
+                    downY = event.getY();
+                    pendingMark = 0;
+                    pendingFile = null;
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                    if (pendingMark == 0) {
+                        float dx = event.getX() - downX;
+                        float dy = event.getY() - downY;
+                        if (Math.abs(dx) > dp(56) && Math.abs(dx) > Math.abs(dy) * 1.5f) {
+                            pendingMark = dx > 0 ? 1 : -1;
+                            pendingFile = (AdbFile) view.getTag();
+                        }
+                    }
+                    break;
+                case MotionEvent.ACTION_UP:
+                    if (pendingMark != 0 && pendingFile != null) {
+                        toggleMark(pendingFile, pendingMark > 0);
+                    }
+                    pendingMark = 0;
+                    pendingFile = null;
+                    break;
+                case MotionEvent.ACTION_CANCEL:
+                    pendingMark = 0;
+                    pendingFile = null;
+                    break;
+            }
+            return false;
+        }
+    };
+
+    private int dp(int value) {
+        return Math.round(getResources().getDisplayMetrics().density * value);
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -683,20 +734,12 @@ public class AdbFileManagerActivity extends BaseActivity {
     }
 
     private void showFileActions(AdbFile file) {
-        final boolean marked = markedPaths.contains(file.path);
         final List<Integer> actions = new ArrayList<>();
-        actions.add(marked ? R.string.adb_files_action_unmark : R.string.adb_files_action_mark);
-        if (file.isDirectory()) {
-            actions.add(R.string.adb_files_action_open);
-        } else {
+        if (!file.isDirectory()) {
             actions.add(R.string.adb_files_action_download);
         }
-        actions.add(R.string.adb_files_copy);
-        actions.add(R.string.adb_files_cut);
         if (!clipboardPaths.isEmpty()) actions.add(R.string.adb_files_paste);
         actions.add(R.string.adb_files_rename);
-        actions.add(R.string.adb_files_copy_path);
-        actions.add(R.string.adb_files_properties);
         actions.add(R.string.adb_files_action_delete);
 
         CharSequence[] labels = new CharSequence[actions.size()];
@@ -705,34 +748,17 @@ public class AdbFileManagerActivity extends BaseActivity {
                 .setTitle(file.name)
                 .setItems(labels, (dialog, which) -> {
                     int action = actions.get(which);
-                    if (action == R.string.adb_files_action_mark) {
-                        toggleMark(file, true);
-                    } else if (action == R.string.adb_files_action_unmark) {
-                        toggleMark(file, false);
-                    } else if (action == R.string.adb_files_action_open) {
-                        setPath(file.path);
-                    } else if (action == R.string.adb_files_action_download) {
+                    if (action == R.string.adb_files_action_download) {
                         pendingDownloads.clear();
                         pendingDownloads.add(file);
                         pickDownloadFolder();
                     } else if (action == R.string.adb_files_action_delete) {
                         confirmDelete(file);
-                    } else if (action == R.string.adb_files_copy) {
-                        selected = file;
-                        copySelection(false);
-                    } else if (action == R.string.adb_files_cut) {
-                        selected = file;
-                        copySelection(true);
                     } else if (action == R.string.adb_files_paste) {
                         pasteClipboard();
                     } else if (action == R.string.adb_files_rename) {
+                        selected = file;
                         renameSelected();
-                    } else if (action == R.string.adb_files_copy_path) {
-                        selected = file;
-                        copyPath();
-                    } else {
-                        selected = file;
-                        showProperties();
                     }
                 })
                 .show();
@@ -937,6 +963,8 @@ public class AdbFileManagerActivity extends BaseActivity {
             ((TextView) view.findViewById(R.id.adb_row_name)).setText(file.name);
             ((TextView) view.findViewById(R.id.adb_row_desc)).setText(description(file));
             view.setActivated(markedPaths.contains(file.path));
+            view.setTag(file);
+            view.setOnTouchListener(swipeToMarkListener);
             view.setOnClickListener(v -> onFileClick(file));
             view.setOnLongClickListener(v -> {
                 onFileLongClick(file);
