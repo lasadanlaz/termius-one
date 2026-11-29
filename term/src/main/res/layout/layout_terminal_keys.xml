@@ -12,13 +12,13 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/key_bar"
     android:layout_width="match_parent"
-    android:layout_height="42dp"
-    android:background="@drawable/bg_nav_bar"
+    android:layout_height="40dp"
+    android:background="@drawable/bg_key_bar"
     android:orientation="horizontal"
-    android:paddingStart="4dp"
-    android:paddingTop="5dp"
-    android:paddingEnd="4dp"
-    android:paddingBottom="5dp">
+    android:paddingStart="3dp"
+    android:paddingTop="4dp"
+    android:paddingEnd="3dp"
+    android:paddingBottom="4dp">
 
     <TextView
         android:id="@+id/key_ctrl"

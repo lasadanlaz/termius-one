@@ -44,6 +44,14 @@
     <color name="terminal_bg">#FF0B0F19</color>
     <color name="terminal_fg">#FFE6EDF3</color>
 
+    <!-- Termux-style key bar -->
+    <color name="key_bar_bg">#FF000000</color>
+    <color name="key_bar_divider">#FF2A2A2A</color>
+    <color name="key_bg">#FF212121</color>
+    <color name="key_border">#FF3D3D3D</color>
+    <color name="key_text">#FFFAFAFA</color>
+    <color name="key_ripple">#66FFFFFF</color>
+
     <!-- Avatar / identity colours -->
     <color name="avatar_1">#FF2F6FED</color>
     <color name="avatar_2">#FF2EA043</color>

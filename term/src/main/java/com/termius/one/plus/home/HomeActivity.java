@@ -107,6 +107,8 @@ public class HomeActivity extends BaseActivity implements HostAdapter.Listener {
         findViewById(R.id.home_settings).setOnClickListener(v -> openPreferences());
         findViewById(R.id.nav_settings).setOnClickListener(v -> openPreferences());
         findViewById(R.id.nav_terminal).setOnClickListener(v -> openLocalShell());
+        findViewById(R.id.nav_adb).setOnClickListener(v ->
+                startActivity(new Intent(this, com.termius.one.plus.adb.AdbConnectActivity.class)));
         findViewById(R.id.nav_hosts).setOnClickListener(v -> listView.smoothScrollToPosition(0));
     }
 

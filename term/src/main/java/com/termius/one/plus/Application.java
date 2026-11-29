@@ -47,6 +47,9 @@ public class Application extends android.app.Application {
     public static final String ARGUMENT_SESSION_TITLE = "com.termius.one.plus.SessionTitle";
     /* internal: open an SSH connection using credentials from HostStore */
     public static final String ARGUMENT_HOST_ID = "com.termius.one.plus.HostId";
+    /* internal: open an embedded ADB-over-Wi-Fi shell session */
+    public static final String ARGUMENT_ADB_HOST = "com.termius.one.plus.AdbHost";
+    public static final String ARGUMENT_ADB_PORT = "com.termius.one.plus.AdbPort";
     /* arguments for use by external applications */
     public static final String ARGUMENT_SHELL_COMMAND = "com.termius.one.plus.Command";
     public static final String ARGUMENT_WINDOW_HANDLE = "com.termius.one.plus.WindowHandle";

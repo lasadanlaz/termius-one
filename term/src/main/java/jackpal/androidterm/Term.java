@@ -44,6 +44,7 @@ import androidx.preference.PreferenceManager;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.snackbar.Snackbar;
 import com.termius.one.plus.*;
+import com.termius.one.plus.adb.AdbTermSession;
 import com.termius.one.plus.home.Host;
 import com.termius.one.plus.home.HostStore;
 import com.termius.one.plus.ssh.SshTermSession;
@@ -104,6 +105,8 @@ public class Term extends BaseActivity implements UpdateCallback, SharedPreferen
     private String pendingInitialCommand;
     private String pendingSessionTitle;
     private String pendingHostId;
+    private String pendingAdbHost;
+    private int pendingAdbPort;
     /**
      * Intercepts keys before the view/terminal gets it.
      */
@@ -293,13 +296,17 @@ public class Term extends BaseActivity implements UpdateCallback, SharedPreferen
         String command = takePendingCommand();
         String title = takePendingTitle();
         String hostId = takePendingHostId();
+        String adbHost = takePendingAdbHost();
+        int adbPort = pendingAdbPort;
+        pendingAdbPort = 0;
         boolean requested = !TextUtils.isEmpty(command)
                 || !TextUtils.isEmpty(title)
-                || !TextUtils.isEmpty(hostId);
+                || !TextUtils.isEmpty(hostId)
+                || !TextUtils.isEmpty(adbHost);
 
         if (mTermService.getSessionCount() == 0 || requested) {
             try {
-                mTermService.addSession(createTermSession(command, title, hostId));
+                mTermService.addSession(createTermSession(command, title, hostId, adbHost, adbPort));
                 if (requested || mTermService.getSessionCount() > 1) {
                     onResumeSelectWindow = mTermService.getSessionCount() - 1;
                 }
@@ -370,11 +377,22 @@ public class Term extends BaseActivity implements UpdateCallback, SharedPreferen
     }
 
     private TermSession createTermSession() throws IOException {
-        return createTermSession(null, null, null);
+        return createTermSession(null, null, null, null, 0);
     }
 
     private TermSession createTermSession(String command, String title, String hostId)
             throws IOException {
+        return createTermSession(command, title, hostId, null, 0);
+    }
+
+    private TermSession createTermSession(String command, String title, String hostId,
+                                          String adbHost, int adbPort) throws IOException {
+        if (!TextUtils.isEmpty(adbHost)) {
+            TermSession session = AdbTermSession.create(this, adbHost, adbPort, mSettings);
+            if (!TextUtils.isEmpty(title)) session.setTitle(title);
+            return session;
+        }
+
         Host host = TextUtils.isEmpty(hostId) ? null : HostStore.find(this, hostId);
         if (!TextUtils.isEmpty(hostId) && host == null) {
             throw new IOException("Saved host not found");
@@ -399,6 +417,12 @@ public class Term extends BaseActivity implements UpdateCallback, SharedPreferen
     private String takePendingHostId() {
         String value = pendingHostId;
         pendingHostId = null;
+        return value;
+    }
+
+    private String takePendingAdbHost() {
+        String value = pendingAdbHost;
+        pendingAdbHost = null;
         return value;
     }
 
@@ -441,6 +465,8 @@ public class Term extends BaseActivity implements UpdateCallback, SharedPreferen
                     ((GenericTermSession) session).updatePrefs(mSettings);
                 } else if (session instanceof SshTermSession) {
                     ((SshTermSession) session).updatePrefs(mSettings);
+                } else if (session instanceof AdbTermSession) {
+                    ((AdbTermSession) session).updatePrefs(mSettings);
                 }
             }
         }
@@ -730,6 +756,12 @@ public class Term extends BaseActivity implements UpdateCallback, SharedPreferen
         }
         if (intent.hasExtra(Application.ARGUMENT_HOST_ID)) {
             pendingHostId = intent.getStringExtra(Application.ARGUMENT_HOST_ID);
+        }
+        if (intent.hasExtra(Application.ARGUMENT_ADB_HOST)) {
+            pendingAdbHost = intent.getStringExtra(Application.ARGUMENT_ADB_HOST);
+        }
+        if (intent.hasExtra(Application.ARGUMENT_ADB_PORT)) {
+            pendingAdbPort = intent.getIntExtra(Application.ARGUMENT_ADB_PORT, 5555);
         }
     }
 

@@ -136,18 +136,21 @@
         <item name="subtitleTextColor">@color/text_secondary</item>
     </style>
 
-    <!-- On-screen key bar -->
+    <!-- Termux-style on-screen key bar -->
     <style name="Widget.Termius.Key" parent="">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">match_parent</item>
         <item name="android:layout_weight">1</item>
-        <item name="android:layout_marginStart">2dp</item>
-        <item name="android:layout_marginEnd">2dp</item>
+        <item name="android:layout_marginStart">1dp</item>
+        <item name="android:layout_marginEnd">1dp</item>
         <item name="android:background">@drawable/bg_key</item>
-        <item name="android:textColor">@color/text_secondary</item>
-        <item name="android:textSize">13sp</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/key_text</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:fontFamily">monospace</item>
         <item name="android:gravity">center</item>
+        <item name="android:paddingStart">0dp</item>
+        <item name="android:paddingEnd">0dp</item>
+        <item name="android:minWidth">0dp</item>
         <item name="android:clickable">true</item>
         <item name="android:focusable">false</item>
     </style>

@@ -270,4 +270,45 @@
     <string name="key_up">↑</string>
     <string name="key_down">↓</string>
     <string name="key_right">→</string>
+
+    <!-- ADB over Wi-Fi -->
+    <string name="adb_title">ADB over Wi-Fi</string>
+    <string name="adb_device_address">DEVICE ADDRESS</string>
+    <string name="adb_host_hint">IP address, e.g. 192.168.1.20</string>
+    <string name="adb_port_hint">Port (default 5555)</string>
+    <string name="adb_connect">Connect</string>
+    <string name="adb_connecting">Connecting to %1$s…</string>
+    <string name="adb_connected">Connected to %1$s</string>
+    <string name="adb_host_required">Enter the device IP address</string>
+    <string name="adb_port_invalid">Port must be between 1 and 65535</string>
+    <string name="adb_open_shell">Open ADB shell</string>
+    <string name="adb_open_files">Open file manager</string>
+    <string name="adb_hint">Enable USB debugging or wireless debugging on the target and allow this computer\'s key when prompted.</string>
+    <string name="adb_files_title">ADB File Manager</string>
+    <string name="adb_files_path_hint">Remote path</string>
+    <string name="adb_files_go">Go</string>
+    <string name="adb_files_up">Parent folder</string>
+    <string name="adb_files_refresh">Refresh</string>
+    <string name="adb_files_new_folder">New folder</string>
+    <string name="adb_files_upload">Upload</string>
+    <string name="adb_files_download">Download</string>
+    <string name="adb_files_delete">Delete</string>
+    <string name="adb_files_empty">No files in this folder</string>
+    <string name="adb_files_loaded">%1$d items in %2$s</string>
+    <string name="adb_files_uploading">Uploading %1$s…</string>
+    <string name="adb_files_downloading">Downloading %1$s…</string>
+    <string name="adb_files_deleting">Deleting %1$s…</string>
+    <string name="adb_files_creating">Creating %1$s…</string>
+    <string name="adb_files_created">Created %1$s</string>
+    <string name="adb_files_selected">Selected %1$s — long press for actions</string>
+    <string name="adb_files_upload_done">Uploaded %1$s</string>
+    <string name="adb_files_download_done">Downloaded %1$s</string>
+    <string name="adb_files_delete_done">Deleted %1$s</string>
+    <string name="adb_files_new_folder_hint">Folder name</string>
+    <string name="adb_files_action_download">Download to device</string>
+    <string name="adb_files_action_delete">Delete</string>
+    <string name="adb_files_dir">DIR</string>
+    <string name="adb_files_file">FILE</string>
+    <string name="home_adb">ADB</string>
+    <string name="nav_adb">ADB</string>
 </resources>

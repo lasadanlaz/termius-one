@@ -6,8 +6,9 @@ top of the original terminal emulator. SSH is now embedded in the app.
 - **Application ID / package / namespace:** `com.termius.one.plus`
 - **App label:** Mius One Plus
 - **GitHub:** `lasadanlaz/termius-one`
-- **CI:** `.github/workflows/build.yml` builds `:term:assembleDebug` on every push,
-  and publishes a GitHub Release for `v*` tags.
+- **CI:** `.github/workflows/build.yml` builds `:term:assembleDebug` on every push.
+  For `v*` tags it decodes the release keystore from GitHub Secrets, builds a
+  signed `:term:assembleRelease` APK and publishes it on the GitHub Release.
 
 ## What changed
 
@@ -21,13 +22,15 @@ top of the original terminal emulator. SSH is now embedded in the app.
 - New terminal colour scheme **Termius Dark** (`#E6EDF3` on `#0B0F19`), made the
   default; dark theme is now the default mode.
 - Terminal header has a back arrow that returns to the host list, and a bottom
-  key bar with `CTRL / ALT / TAB / ESC / ← ↑ ↓ →` above the soft keyboard.
+  key bar with `CTRL / ALT / TAB / ESC / ← ↑ ↓ →` above the soft keyboard. The
+  bar now uses a Termux-style flat dark background, bordered monospace keys and
+  an immediate ripple; all original key IDs and click handling are unchanged.
 
 ### New home screen (`com.termius.one.plus.home.HomeActivity`)
 - Host cards with coloured initials and `user@host:port` details.
 - Search box doubles as **Quick connect**: `user@host`, `host`,
   `ssh user@host` and `ssh -p 2222 user@host` are all parsed.
-- Bottom navigation: **Hosts**, **Terminal** (local shell), **Settings**.
+- Bottom navigation: **Hosts**, **ADB**, **Terminal** (local shell), **Settings**.
 - Host overflow menu: Connect / Edit / Delete. Long-press also opens it.
 
 ### Host editor (`com.termius.one.plus.home.HostEditActivity`)
@@ -47,11 +50,45 @@ top of the original terminal emulator. SSH is now embedded in the app.
   fields saved in the host editor. Only the host id is passed through the
   Intent; credentials stay in private storage.
 
+### Embedded ADB over Wi-Fi (`com.termius.one.plus.adb`)
+- Connect to `IP:5555` directly from the **ADB** tab. No external `adb`
+  executable is used: the app implements the ADB transport, CNXN/AUTH
+  negotiation, shell channels and the binary SYNC protocol in Java.
+- A persistent 2048-bit RSA key is kept in app-private storage
+  (`files/adb_rsa_key.pk8`). It is encoded in Android's custom public-key
+  format and base64 encoded for the AUTH_PUBLICKEY response. Approve the key on
+  the target once; later connections authenticate silently via the signature
+  response.
+- The connection screen can also open a full **ADB shell terminal window**
+  using the same embedded client (`AdbTermSession`).
+
+### ADB file manager (`AdbFileManagerActivity`)
+- Browse remote directories with a path field, parent button and refresh.
+- **Upload** a local document via the Android file picker (ADB `SEND`).
+- **Download** a remote file to a local folder chosen with the system tree
+  picker (ADB `RECV`).
+- Long-press a file or folder for **Delete**, and use **New folder** for
+  `mkdir`. Directory listing uses ADB `LIST`.
+- Operations run off the UI thread with a progress indicator and status line.
+
 ### Terminal connection plumbing
 - `Term.java` accepts internal extras:
   - `com.termius.one.plus.HostId` — open an SSH session from `HostStore`
   - `com.termius.one.plus.InitialCommand` — command for a local shell window
   - `com.termius.one.plus.SessionTitle` — title shown in the window switcher
+  - `com.termius.one.plus.AdbHost` / `AdbPort` — open an embedded ADB shell
+    session
+
+### Signed releases
+The release keystore is never committed. These GitHub Secrets are used by CI:
+
+- `KEYSTORE_BASE64` — base64-encoded JKS keystore
+- `KEYSTORE_PASSWORD`
+- `KEY_ALIAS`
+- `KEY_PASSWORD`
+
+The workflow writes a temporary `signing.properties`, builds the signed release
+APK and uploads it as both an artifact and a GitHub Release asset.
 
 ## Building
 
