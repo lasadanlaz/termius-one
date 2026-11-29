@@ -227,6 +227,7 @@ public class ScrcpyActivity extends BaseActivity {
                 + SC_VERSION + " "
                 + String.format(Locale.US, "scid=%08x", scid) + " "
                 + "log_level=info tunnel_forward=true video=true audio=false control=true "
+                + "clipboard_autosync=false "
                 + "send_device_meta=false send_codec_meta=true send_frame_meta=true send_dummy_byte=false";
 
         try {
@@ -239,19 +240,33 @@ public class ScrcpyActivity extends BaseActivity {
             }
             scrcpyVideo = video;
 
-            DataInputStream in = new DataInputStream(new BufferedInputStream(video.openStream()));
-            in.readInt(); // codec id (video/avc)
-            int width = in.readInt();
-            int height = in.readInt();
-            if (width <= 0 || height <= 0) {
-                throw new IOException("Invalid video size " + width + "x" + height);
-            }
-
+            // The server accepts the control socket before it starts streaming, so the
+            // control channel must be connected before the video header is read.
             AdbClient.Channel control = openLocal(client, socketName, 5000L);
             if (control == null) {
                 throw new IOException("scrcpy server did not open its control socket");
             }
             scrcpyControl = control;
+
+            DataInputStream in = new DataInputStream(new BufferedInputStream(video.openStream()));
+            final boolean[] headerRead = {false};
+            Thread headerWatchdog = new Thread(() -> {
+                try {
+                    Thread.sleep(10000L);
+                } catch (InterruptedException ignored) {
+                }
+                if (!headerRead[0]) closeQuietly(video);
+            }, "scrcpy header watchdog");
+            headerWatchdog.setDaemon(true);
+            headerWatchdog.start();
+
+            in.readInt(); // codec id (video/avc)
+            int width = in.readInt();
+            int height = in.readInt();
+            headerRead[0] = true;
+            if (width <= 0 || height <= 0) {
+                throw new IOException("Invalid video size " + width + "x" + height);
+            }
 
             MediaFormat format = MediaFormat.createVideoFormat("video/avc", width, height);
             synchronized (surfaceLock) {
@@ -285,7 +300,7 @@ public class ScrcpyActivity extends BaseActivity {
     }
 
     private void fail(String message) {
-        scrcpyRunning = false;
+        stopScrcpy();
         runOnUiThread(() -> {
             progress.setVisibility(View.GONE);
             status.setText(message);
