@@ -37,7 +37,7 @@ android {
     if (project.hasProperty("signing.properties")) {
 
         Properties properties = new Properties()
-        properties.load(new FileInputStream(file(project.property("signing.properties"))))
+        properties.load(new FileInputStream(rootProject.file(project.property("signing.properties"))))
 
         signingConfigs {
             release {
