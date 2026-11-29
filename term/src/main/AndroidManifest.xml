@@ -90,9 +90,9 @@
                 android:value="com.termius.one.plus.adb.AdbConnectActivity"/>
         </activity>
         <activity
-            android:name=".adb.AdbScreenActivity"
+            android:name=".adb.ScrcpyActivity"
             android:exported="false"
-            android:label="@string/adb_screen_live"
+            android:label="@string/scrcpy_title"
             android:parentActivityName="com.termius.one.plus.adb.AdbConnectActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize">
             <meta-data

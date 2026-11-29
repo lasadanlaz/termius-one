@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Settings for the live target screen view. -->
+<!-- Settings for the scrcpy live screen view. -->
 
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -11,10 +11,10 @@
     android:paddingBottom="8dp">
 
     <CheckBox
-        android:id="@+id/adb_screen_power"
+        android:id="@+id/scrcpy_display_power"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="@string/adb_screen_power"
+        android:text="@string/scrcpy_display_power"
         android:textColor="@color/text_primary"
         android:textSize="15sp" />
 
@@ -23,7 +23,7 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="32dp"
         android:layout_marginTop="2dp"
-        android:text="@string/adb_screen_power_hint"
+        android:text="@string/scrcpy_display_power_hint"
         android:textColor="@color/text_secondary"
         android:textSize="12sp" />
 </LinearLayout>

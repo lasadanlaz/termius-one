@@ -178,7 +178,7 @@
                 style="@style/Widget.Termius.Button.Ghost"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/adb_screen_live"
+                android:text="@string/scrcpy_title"
                 android:visibility="gone"
                 app:icon="@drawable/ic_tm_settings" />
 

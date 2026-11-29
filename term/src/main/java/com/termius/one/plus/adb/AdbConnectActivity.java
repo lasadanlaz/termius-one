@@ -99,7 +99,7 @@ public class AdbConnectActivity extends BaseActivity {
         screenshotButton.setOnClickListener(v -> takeScreenshot());
         recordButton.setOnClickListener(v -> recordScreen());
         screenButton.setOnClickListener(v ->
-                startActivity(new Intent(this, AdbScreenActivity.class)));
+                startActivity(new Intent(this, ScrcpyActivity.class)));
 
         loadSavedTargets();
         renderSavedTargets();

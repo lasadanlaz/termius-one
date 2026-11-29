@@ -318,7 +318,7 @@ public final class AdbClient {
         if (!isConnected()) throw new AdbException("ADB connection is not open");
     }
 
-    private Channel openChannel(String service) throws AdbException {
+    public Channel openChannel(String service) throws AdbException {
         int localId = allocateLocalId();
         Channel channel = new Channel(localId);
         channels.put(localId, channel);
@@ -525,6 +525,15 @@ public final class AdbClient {
 
         public boolean isClosed() {
             return channelClosed;
+        }
+
+        /** Raw socket streams used by the scrcpy control/video channels. */
+        public java.io.InputStream getInputStream() {
+            return AdbClient.this.input;
+        }
+
+        public java.io.OutputStream getOutputStream() {
+            return AdbClient.this.output;
         }
 
         @Override
