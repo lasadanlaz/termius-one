@@ -28,7 +28,6 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.Toolbar;
 
 import com.google.android.material.button.MaterialButton;
@@ -99,7 +98,8 @@ public class AdbConnectActivity extends BaseActivity {
                 startActivity(new Intent(this, AdbFileManagerActivity.class)));
         screenshotButton.setOnClickListener(v -> takeScreenshot());
         recordButton.setOnClickListener(v -> recordScreen());
-        screenButton.setOnClickListener(v -> showScreenTools());
+        screenButton.setOnClickListener(v ->
+                startActivity(new Intent(this, AdbScreenActivity.class)));
 
         loadSavedTargets();
         renderSavedTargets();
@@ -333,78 +333,6 @@ public class AdbConnectActivity extends BaseActivity {
             String message = getString(R.string.adb_record_done, path);
             status.setText(message);
             Toast.makeText(this, message, Toast.LENGTH_LONG).show();
-        });
-    }
-
-    private void showScreenTools() {
-        CharSequence[] labels = {
-                getString(R.string.adb_screen_check),
-                getString(R.string.adb_screen_wake),
-                getString(R.string.adb_screen_sleep),
-                getString(R.string.adb_screen_home),
-                getString(R.string.adb_screen_unlock)
-        };
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.adb_screen)
-                .setItems(labels, (dialog, which) -> {
-                    switch (which) {
-                        case 0:
-                            checkScreenState();
-                            break;
-                        case 1:
-                            sendScreenKey(224, R.string.adb_screen_wake);
-                            break;
-                        case 2:
-                            sendScreenKey(223, R.string.adb_screen_sleep);
-                            break;
-                        case 3:
-                            sendScreenKey(3, R.string.adb_screen_home);
-                            break;
-                        default:
-                            sendScreenKey(82, R.string.adb_screen_unlock);
-                            break;
-                    }
-                })
-                .show();
-    }
-
-    private void checkScreenState() {
-        runTool(getString(R.string.adb_screen_check), () -> {
-            AdbClient client = AdbManager.getInstance().require();
-            String output = client.exec(
-                    "dumpsys power | grep -E 'mWakefulness=|mScreenOn=|Display Power'");
-            if (TextUtils.isEmpty(output.trim())) {
-                output = client.exec("dumpsys display | grep -i 'mScreenState='");
-            }
-            String lower = output.toLowerCase(Locale.US);
-            String summary;
-            if (lower.contains("mawakefulness=awake") || lower.contains("mscreenon=true")
-                    || lower.contains("mscreenstate=on")) {
-                summary = "Screen: ON";
-            } else if (lower.contains("mawakefulness=asleep") || lower.contains("mscreenon=false")
-                    || lower.contains("mscreenstate=off")) {
-                summary = "Screen: OFF";
-            } else {
-                summary = "Screen: unknown";
-            }
-            return TextUtils.isEmpty(output.trim())
-                    ? getString(R.string.adb_screen_unknown)
-                    : summary + "\n\n" + output.trim();
-        }, result -> new AlertDialog.Builder(this)
-                .setTitle(R.string.adb_screen_state)
-                .setMessage(result)
-                .setPositiveButton(android.R.string.ok, null)
-                .show());
-    }
-
-    private void sendScreenKey(int keyCode, int labelRes) {
-        String label = getString(labelRes);
-        runTool(label, () -> {
-            AdbManager.getInstance().require().exec("input keyevent " + keyCode);
-            return getString(R.string.adb_screen_done, label);
-        }, result -> {
-            status.setText(result);
-            Toast.makeText(this, result, Toast.LENGTH_SHORT).show();
         });
     }
 

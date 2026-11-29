@@ -319,9 +319,7 @@ public final class AdbClient {
     }
 
     private Channel openChannel(String service) throws AdbException {
-        int localId = nextLocalId;
-        nextLocalId += 2;
-        if (nextLocalId <= 0) nextLocalId = 1;
+        int localId = allocateLocalId();
         Channel channel = new Channel(localId);
         channels.put(localId, channel);
         try {
@@ -336,6 +334,14 @@ public final class AdbClient {
             channel.close();
             throw asAdbException("Cannot open ADB " + service + " channel", e);
         }
+    }
+
+    /** Allocate a channel id; callers may open channels from several threads. */
+    private synchronized int allocateLocalId() {
+        int localId = nextLocalId;
+        nextLocalId += 2;
+        if (nextLocalId <= 0) nextLocalId = 1;
+        return localId;
     }
 
     private Packet readPacket() throws IOException, AdbException {

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Extra helpers for the live target screen view. -->
+
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <item
+        android:id="@+id/adb_screen_action_state"
+        android:title="@string/adb_screen_check"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/adb_screen_action_home"
+        android:title="@string/adb_screen_home"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/adb_screen_action_unlock"
+        android:title="@string/adb_screen_unlock"
+        app:showAsAction="never" />
+</menu>

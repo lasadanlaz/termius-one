@@ -305,6 +305,13 @@
     <string name="adb_screen_unlock">Unlock attempt</string>
     <string name="adb_screen_done">Command sent: %1$s</string>
     <string name="adb_screen_unknown">No screen state information returned</string>
+    <string name="adb_screen_live">Target screen</string>
+    <string name="adb_screen_settings">Screen settings</string>
+    <string name="adb_screen_power">Target screen on</string>
+    <string name="adb_screen_power_hint">Checked wakes the target screen; unchecked puts it to sleep.</string>
+    <string name="adb_screen_live_at">Live · %1$s</string>
+    <string name="adb_screen_refresh">Refresh</string>
+    <string name="adb_screen_capture_starting">Connecting to target screen…</string>
     <string name="adb_files_title">ADB File Manager</string>
     <string name="adb_files_path_hint">Remote path</string>
     <string name="adb_files_go">Go</string>
