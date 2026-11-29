@@ -348,6 +348,12 @@ public final class AdbClient {
         return "'" + value.replace("'", "'\\''") + "'";
     }
 
+    private static byte[] concat(byte[] first, byte[] second) {
+        byte[] result = Arrays.copyOf(first, first.length + second.length);
+        System.arraycopy(second, 0, result, first.length, second.length);
+        return result;
+    }
+
     private static final class Packet {
         final String command;
         final int arg0;
@@ -562,12 +568,6 @@ public final class AdbClient {
                 Thread.currentThread().interrupt();
                 throw new AdbException("ADB sync interrupted", e);
             }
-            return result;
-        }
-
-        private static byte[] concat(byte[] first, byte[] second) {
-            byte[] result = Arrays.copyOf(first, first.length + second.length);
-            System.arraycopy(second, 0, result, first.length, second.length);
             return result;
         }
 

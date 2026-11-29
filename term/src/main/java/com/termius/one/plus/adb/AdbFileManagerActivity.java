@@ -190,7 +190,7 @@ public class AdbFileManagerActivity extends BaseActivity {
     }
 
     private void showFileActions(AdbFile file) {
-        int actions = file.isDirectory()
+        int[] actions = file.isDirectory()
                 ? new int[]{R.string.adb_files_action_delete}
                 : new int[]{R.string.adb_files_action_download, R.string.adb_files_action_delete};
         CharSequence[] labels = new CharSequence[actions.length];
@@ -288,14 +288,16 @@ public class AdbFileManagerActivity extends BaseActivity {
     }
 
     private String documentName(Uri uri) {
-        String name = DocumentsContract.getDocumentName(uri);
-        if (!TextUtils.isEmpty(name)) return name;
         try (Cursor cursor = getContentResolver().query(
                 uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-            if (cursor != null && cursor.moveToFirst()) return cursor.getString(0);
+            if (cursor != null && cursor.moveToFirst()) {
+                String name = cursor.getString(0);
+                if (!TextUtils.isEmpty(name)) return name;
+            }
         } catch (Exception ignored) {
         }
-        return null;
+        String last = uri.getLastPathSegment();
+        return last == null ? null : last.replaceAll("^\\d+[-:]", "");
     }
 
     /** Run one ADB operation off the UI thread and publish the result. */
