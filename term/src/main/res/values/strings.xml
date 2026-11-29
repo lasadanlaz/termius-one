@@ -329,7 +329,7 @@
     <string name="adb_files_mark_all">Mark all</string>
     <string name="adb_files_clear_marks">Clear marks</string>
     <string name="adb_files_delete_marked">Delete marked</string>
-    <string name="adb_files_marked">%1$d marked</string>
+    <string name="adb_files_marked">%1$d marked — long press a marked item to delete all</string>
     <string name="adb_files_mark_all_done">Marked %1$d items</string>
     <string name="adb_files_delete_marked_title">Delete marked items</string>
     <string name="adb_files_delete_marked_message">Delete %1$d marked item(s)? This cannot be undone.</string>

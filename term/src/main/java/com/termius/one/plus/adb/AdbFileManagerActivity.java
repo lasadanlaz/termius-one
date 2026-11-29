@@ -46,6 +46,7 @@ import com.termius.one.plus.R;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -118,8 +119,13 @@ public class AdbFileManagerActivity extends BaseActivity {
             }
         });
         listView.setOnItemLongClickListener((parent, view, position, id) -> {
-            selected = entries.get(position);
-            showFileActions(selected);
+            AdbFile file = entries.get(position);
+            selected = file;
+            if (markedPaths.contains(file.path)) {
+                confirmDeleteMarked();
+            } else {
+                showFileActions(file);
+            }
             return true;
         });
 
@@ -171,6 +177,13 @@ public class AdbFileManagerActivity extends BaseActivity {
         }, result -> {
             @SuppressWarnings("unchecked")
             List<AdbFile> files = (List<AdbFile>) result;
+            // Keep folders above files; sort each group alphabetically.
+            Collections.sort(files, (a, b) -> {
+                if (a.isDirectory() != b.isDirectory()) {
+                    return a.isDirectory() ? -1 : 1;
+                }
+                return a.name.compareToIgnoreCase(b.name);
+            });
             entries.clear();
             entries.addAll(files);
             markedPaths.clear();
