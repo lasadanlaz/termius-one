@@ -63,7 +63,9 @@ dependencies {
     implementation project(':libtermexec')
 
     // Embedded SSH engine (pure Java, no external ssh binary required).
-    implementation 'com.github.mwiede:jsch:0.2.18'
+    // Stripped copy of com.github.mwiede:jsch:0.2.18: multi-release classes
+    // removed because AGP 4.0.2 / D8 cannot dex Java 15+ class files.
+    implementation files('libs/jsch-0.2.18-stripped.jar')
 
     implementation 'androidx.appcompat:appcompat:1.3.0-beta01'
     implementation 'androidx.preference:preference:1.1.1'

@@ -37,8 +37,8 @@ top of the original terminal emulator. SSH is now embedded in the app.
   Older `user@host` entries are migrated on load.
 
 ### Embedded SSH (`com.termius.one.plus.ssh.SshTermSession`)
-- Uses `com.github.mwiede:jsch:0.2.18` — no external `ssh` binary or Termux
-  PATH setup is required.
+- Uses a stripped `com.github.mwiede:jsch:0.2.18` jar in `term/libs/` — no
+  external `ssh` binary or Termux PATH setup is required.
 - The handshake runs off the UI thread; pipes bridge the SSH shell channel to
   the existing terminal emulator. Terminal resize updates the remote PTY.
 - Host keys are trusted on first use and stored in the app-private
