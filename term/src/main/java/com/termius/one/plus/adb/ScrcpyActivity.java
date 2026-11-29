@@ -17,6 +17,7 @@
 package com.termius.one.plus.adb;
 
 import android.media.MediaCodec;
+import android.util.Log;
 import android.media.MediaFormat;
 import android.os.Bundle;
 import android.view.LayoutInflater;
@@ -63,6 +64,7 @@ import java.util.concurrent.Executors;
  */
 public class ScrcpyActivity extends BaseActivity {
 
+    private static final String TAG = "ScrcpyClient";
     private static final String SC_VERSION = "3.3.1";
     private static final String SC_SERVER_ASSET = "scrcpy-server.jar";
     private static final String SC_SERVER_PATH = "/data/local/tmp/scrcpy-server.jar";
@@ -264,6 +266,7 @@ public class ScrcpyActivity extends BaseActivity {
             int width = in.readInt();
             int height = in.readInt();
             headerRead[0] = true;
+            Log.i(TAG, "video header " + width + "x" + height);
             if (width <= 0 || height <= 0) {
                 throw new IOException("Invalid video size " + width + "x" + height);
             }
@@ -293,6 +296,7 @@ public class ScrcpyActivity extends BaseActivity {
                 status.setText(getString(R.string.scrcpy_ready));
             });
         } catch (Exception e) {
+            Log.e(TAG, "scrcpy session failed", e);
             String message = e.getMessage();
             if (message == null) message = e.getClass().getSimpleName();
             fail(message);
@@ -350,6 +354,8 @@ public class ScrcpyActivity extends BaseActivity {
 
     private void frameLoop(final AdbClient.Channel video, final DataInputStream in) {
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+        int frames = 0;
+        int outputs = 0;
         try {
             while (scrcpyRunning) {
                 long ptsAndFlags = in.readLong();
@@ -363,6 +369,10 @@ public class ScrcpyActivity extends BaseActivity {
                 boolean keyFrame = (ptsAndFlags & (1L << 62)) != 0;
                 long pts = ptsAndFlags & ~(1L << 63) & ~(1L << 62);
 
+                frames++;
+                if (frames <= 5 || frames % 120 == 0) {
+                    Log.i(TAG, "frame " + frames + " size=" + size + " config=" + config + " key=" + keyFrame);
+                }
                 MediaCodec decoder = codec;
                 if (decoder == null) continue;
                 int inputFlags = 0;
@@ -384,11 +394,18 @@ public class ScrcpyActivity extends BaseActivity {
 
                 int outputIndex;
                 while ((outputIndex = decoder.dequeueOutputBuffer(info, 0L)) >= 0) {
+                    outputs++;
+                    if (outputs <= 5 || outputs % 120 == 0) {
+                        Log.i(TAG, "output " + outputs + " size=" + info.size + " flags=" + info.flags);
+                    }
                     decoder.releaseOutputBuffer(outputIndex, true);
+                }
+                if (outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    Log.i(TAG, "decoder format changed: " + decoder.getOutputFormat());
                 }
             }
         } catch (Exception e) {
-            // The session ended or the decoder was released.
+            Log.w(TAG, "frame loop ended", e);
         } finally {
             try {
                 video.close();
