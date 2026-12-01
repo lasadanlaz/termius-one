@@ -8,4 +8,14 @@
         android:id="@+id/scrcpy_action_back"
         android:title="@string/scrcpy_back"
         app:showAsAction="never" />
+
+    <item
+        android:id="@+id/scrcpy_action_home"
+        android:title="@string/scrcpy_home"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/scrcpy_action_recent"
+        android:title="@string/scrcpy_recent"
+        app:showAsAction="never" />
 </menu>

@@ -301,6 +301,11 @@
     <string name="scrcpy_starting">Starting scrcpy…</string>
     <string name="scrcpy_ready">scrcpy connected</string>
     <string name="scrcpy_back">Back</string>
+    <string name="scrcpy_home">Home</string>
+    <string name="scrcpy_recent">Recent apps</string>
+    <string name="scrcpy_resolution">Resolution (longest side)</string>
+    <string name="scrcpy_bitrate">Bitrate</string>
+    <string name="scrcpy_original">Original</string>
 
     <string name="adb_screen">Screen tools</string>
     <string name="adb_screenshot_done">Screenshot saved to %1$s</string>

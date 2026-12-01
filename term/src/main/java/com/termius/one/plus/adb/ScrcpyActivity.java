@@ -16,19 +16,25 @@
 
 package com.termius.one.plus.adb;
 
+import android.content.SharedPreferences;
 import android.media.MediaCodec;
 import android.util.Log;
 import android.media.MediaFormat;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
+import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
+import android.widget.FrameLayout;
 import android.widget.ProgressBar;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -71,8 +77,19 @@ public class ScrcpyActivity extends BaseActivity {
     private static final int MODE_REGULAR_FILE = 0100644;
 
     private static final int CONTROL_INJECT_KEYCODE = 0;
+    private static final int CONTROL_INJECT_TOUCH = 2;
     private static final int CONTROL_SET_DISPLAY_POWER = 10;
+    private static final int KEYCODE_HOME = 3;
     private static final int KEYCODE_BACK = 4;
+    private static final int KEYCODE_APP_SWITCH = 187;
+
+    private static final String PREFS = "scrcpy_prefs";
+    private static final String PREF_MAX_SIZE = "max_size";
+    private static final String PREF_BITRATE = "bitrate_mbps";
+    private static final int DEFAULT_MAX_SIZE = 1024;
+    private static final int DEFAULT_BITRATE = 4;
+    private static final int[] RES_OPTIONS = {0, 480, 720, 1024, 1280, 1920};
+    private static final int[] BITRATE_OPTIONS = {1, 2, 4, 8, 16};
 
     private SurfaceView scrcpySurface;
     private ProgressBar progress;
@@ -88,6 +105,8 @@ public class ScrcpyActivity extends BaseActivity {
 
     private volatile boolean scrcpyRunning;
     private volatile boolean displayPower = true;
+    private volatile int videoWidth;
+    private volatile int videoHeight;
     private AdbClient.Channel scrcpyVideo;
     private AdbClient.Channel scrcpyControl;
     private AdbClient.Channel scrcpyServer;
@@ -125,6 +144,12 @@ public class ScrcpyActivity extends BaseActivity {
         }
 
         scrcpySurface.setZOrderMediaOverlay(true);
+        scrcpySurface.setOnTouchListener(this::onSurfaceTouch);
+        View stage = (View) scrcpySurface.getParent();
+        stage.addOnLayoutChangeListener((v, left, top, right, bottom,
+                                         oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (videoWidth > 0 && videoHeight > 0) fitSurface(videoWidth, videoHeight);
+        });
         surfaceHolder = scrcpySurface.getHolder();
         surfaceHolder.addCallback(surfaceCallback);
         startScrcpy();
@@ -157,8 +182,13 @@ public class ScrcpyActivity extends BaseActivity {
     };
 
     private void showSettings() {
+        final SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        final int currentRes = prefs.getInt(PREF_MAX_SIZE, DEFAULT_MAX_SIZE);
+        final int currentBr = prefs.getInt(PREF_BITRATE, DEFAULT_BITRATE);
+
         View content = LayoutInflater.from(this)
                 .inflate(R.layout.dialog_scrcpy_settings, null, false);
+
         final CheckBox power = content.findViewById(R.id.scrcpy_display_power);
         power.setChecked(displayPower);
         power.setOnCheckedChangeListener((buttonView, isChecked) -> {
@@ -166,11 +196,46 @@ public class ScrcpyActivity extends BaseActivity {
             displayPower = isChecked;
             setDisplayPower(isChecked);
         });
+
+        final Spinner res = content.findViewById(R.id.scrcpy_resolution);
+        final Spinner br = content.findViewById(R.id.scrcpy_bitrate);
+        String[] resLabels = new String[RES_OPTIONS.length];
+        for (int i = 0; i < RES_OPTIONS.length; i++) {
+            resLabels[i] = RES_OPTIONS[i] == 0
+                    ? getString(R.string.scrcpy_original)
+                    : RES_OPTIONS[i] + " px";
+        }
+        String[] brLabels = new String[BITRATE_OPTIONS.length];
+        for (int i = 0; i < BITRATE_OPTIONS.length; i++) {
+            brLabels[i] = BITRATE_OPTIONS[i] + " Mbps";
+        }
+        res.setAdapter(new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_dropdown_item, resLabels));
+        br.setAdapter(new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_dropdown_item, brLabels));
+        res.setSelection(indexOf(RES_OPTIONS, currentRes));
+        br.setSelection(indexOf(BITRATE_OPTIONS, currentBr));
+
         new AlertDialog.Builder(this)
                 .setTitle(R.string.scrcpy_settings)
                 .setView(content)
-                .setPositiveButton(android.R.string.ok, null)
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                    int newRes = RES_OPTIONS[res.getSelectedItemPosition()];
+                    int newBr = BITRATE_OPTIONS[br.getSelectedItemPosition()];
+                    prefs.edit()
+                            .putInt(PREF_MAX_SIZE, newRes)
+                            .putInt(PREF_BITRATE, newBr)
+                            .apply();
+                    if (newRes != currentRes || newBr != currentBr) restartScrcpy();
+                })
                 .show();
+    }
+
+    private static int indexOf(int[] values, int value) {
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] == value) return i;
+        }
+        return 0;
     }
 
     private void setDisplayPower(final boolean on) {
@@ -179,17 +244,21 @@ public class ScrcpyActivity extends BaseActivity {
     }
 
     private void sendDisplayPower(final boolean on) {
+        sendControl(new byte[]{(byte) CONTROL_SET_DISPLAY_POWER, (byte) (on ? 1 : 0)});
+    }
+
+    private void sendControl(final byte[] message) {
         final AdbClient.Channel control = scrcpyControl;
         if (control == null) return;
         controlWriter.execute(() -> {
             try {
-                control.write(new byte[]{(byte) CONTROL_SET_DISPLAY_POWER, (byte) (on ? 1 : 0)});
+                control.write(message);
             } catch (IOException ignored) {
             }
         });
     }
 
-    private void sendBackKey() {
+    private void sendKey(int keycode) {
         final AdbClient.Channel control = scrcpyControl;
         if (control == null) return;
         controlWriter.execute(() -> {
@@ -198,7 +267,7 @@ public class ScrcpyActivity extends BaseActivity {
                     ByteBuffer message = ByteBuffer.allocate(14);
                     message.put((byte) CONTROL_INJECT_KEYCODE);
                     message.put((byte) action);
-                    message.putInt(KEYCODE_BACK);
+                    message.putInt(keycode);
                     message.putInt(0); // repeat
                     message.putInt(0); // metaState
                     control.write(message.array());
@@ -206,6 +275,62 @@ public class ScrcpyActivity extends BaseActivity {
             } catch (IOException ignored) {
             }
         });
+    }
+
+    /** Forward a tap/scroll-free touch gesture to the remote display. */
+    private boolean onSurfaceTouch(View view, MotionEvent event) {
+        int vw = videoWidth;
+        int vh = videoHeight;
+        if (vw <= 0 || vh <= 0 || view.getWidth() <= 0 || view.getHeight() <= 0) {
+            return true;
+        }
+        int action;
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                action = 0;
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                action = 1;
+                break;
+            case MotionEvent.ACTION_MOVE:
+                action = 2;
+                break;
+            default:
+                return true;
+        }
+        int x = (int) (event.getX() * vw / view.getWidth());
+        int y = (int) (event.getY() * vh / view.getHeight());
+        x = Math.max(0, Math.min(vw - 1, x));
+        y = Math.max(0, Math.min(vh - 1, y));
+        ByteBuffer message = ByteBuffer.allocate(32);
+        message.put((byte) CONTROL_INJECT_TOUCH);
+        message.put((byte) action);
+        message.putLong(0L); // pointer id
+        message.putInt(x);
+        message.putInt(y);
+        message.putShort((short) vw);
+        message.putShort((short) vh);
+        message.putShort((short) (action == 1 ? 0 : 0xFFFF)); // pressure
+        message.putInt(0); // buttons
+        message.putInt(0); // action button
+        sendControl(message.array());
+        return true;
+    }
+
+    /** Scale the surface to the stream aspect ratio, keeping it centred. */
+    private void fitSurface(int vw, int vh) {
+        View stage = (View) scrcpySurface.getParent();
+        int width = stage.getWidth();
+        int height = stage.getHeight();
+        if (width <= 0 || height <= 0) return;
+        float scale = Math.min(width / (float) vw, height / (float) vh);
+        int targetW = Math.max(1, (int) (vw * scale));
+        int targetH = Math.max(1, (int) (vh * scale));
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) scrcpySurface.getLayoutParams();
+        if (params.width == targetW && params.height == targetH) return;
+        scrcpySurface.setLayoutParams(new FrameLayout.LayoutParams(
+                targetW, targetH, Gravity.CENTER));
     }
 
     private void startScrcpy() {
@@ -225,6 +350,10 @@ public class ScrcpyActivity extends BaseActivity {
             return;
         }
 
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        int maxSize = prefs.getInt(PREF_MAX_SIZE, DEFAULT_MAX_SIZE);
+        int bitrate = prefs.getInt(PREF_BITRATE, DEFAULT_BITRATE);
+
         int scid = new Random().nextInt(0x7fffffff);
         String socketName = String.format(Locale.US, "scrcpy_%08x", scid);
         String command = "CLASSPATH=" + SC_SERVER_PATH + " app_process / com.genymobile.scrcpy.Server "
@@ -232,6 +361,7 @@ public class ScrcpyActivity extends BaseActivity {
                 + String.format(Locale.US, "scid=%08x", scid) + " "
                 + "log_level=info tunnel_forward=true video=true audio=false control=true "
                 + "clipboard_autosync=false "
+                + "max_size=" + maxSize + " video_bit_rate=" + (bitrate * 1000000L) + " max_fps=30 "
                 + "send_device_meta=false send_codec_meta=true send_frame_meta=true send_dummy_byte=false";
 
         try {
@@ -272,6 +402,9 @@ public class ScrcpyActivity extends BaseActivity {
             if (width <= 0 || height <= 0) {
                 throw new IOException("Invalid video size " + width + "x" + height);
             }
+            videoWidth = width;
+            videoHeight = height;
+            runOnUiThread(() -> fitSurface(width, height));
 
             Log.i(TAG, "decoder surface valid=" + (surface != null && surface.isValid()));
             MediaFormat format = MediaFormat.createVideoFormat("video/avc", width, height);
@@ -474,8 +607,17 @@ public class ScrcpyActivity extends BaseActivity {
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
-        if (item.getItemId() == R.id.scrcpy_action_back) {
-            sendBackKey();
+        int id = item.getItemId();
+        if (id == R.id.scrcpy_action_back) {
+            sendKey(KEYCODE_BACK);
+            return true;
+        }
+        if (id == R.id.scrcpy_action_home) {
+            sendKey(KEYCODE_HOME);
+            return true;
+        }
+        if (id == R.id.scrcpy_action_recent) {
+            sendKey(KEYCODE_APP_SWITCH);
             return true;
         }
         return super.onOptionsItemSelected(item);

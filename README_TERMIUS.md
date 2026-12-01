@@ -71,6 +71,18 @@ top of the original terminal emulator. SSH is now embedded in the app.
   `mkdir`. Directory listing uses ADB `LIST`.
 - Operations run off the UI thread with a progress indicator and status line.
 
+### Screen mirroring (`com.termius.one.plus.adb.ScrcpyActivity`)
+- Embedded scrcpy client (server 3.3.1 bundled in `term/src/main/assets/`), pushed
+  over the internal ADB transport and decoded with `MediaCodec` on a `SurfaceView`.
+  No external `scrcpy`/`adb` executable is required.
+- The surface is letterboxed to the stream aspect ratio, and taps, drags and
+  releases are forwarded to the target as `TYPE_INJECT_TOUCH_EVENT`.
+- Toolbar overflow sends **Back**, **Home** and **Recents** key events through
+  the scrcpy control channel.
+- **Screen settings** offers live display power, maximum resolution
+  (`Original … 1920 px`) and video bitrate (`1 … 16 Mbps`); changing either
+  restarts the stream at the new values.
+
 ### Terminal connection plumbing
 - `Term.java` accepts internal extras:
   - `com.termius.one.plus.HostId` — open an SSH session from `HostStore`
