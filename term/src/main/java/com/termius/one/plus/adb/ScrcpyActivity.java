@@ -387,7 +387,9 @@ public class ScrcpyActivity extends BaseActivity {
 
             DataInputStream in = new DataInputStream(new BufferedInputStream(video.openStream()));
 
-            // scrcpy 5.x header: 64-byte device name followed by the codec id.
+            // scrcpy 5.x stream starts with a dummy byte, then a 64-byte device
+            // name followed by the codec id.
+            in.readByte();
             byte[] streamHeader = new byte[68];
             in.readFully(streamHeader);
             int codecId = ByteBuffer.wrap(streamHeader, 64, 4).getInt();
