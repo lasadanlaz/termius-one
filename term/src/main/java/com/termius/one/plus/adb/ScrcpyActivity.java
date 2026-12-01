@@ -71,10 +71,14 @@ import java.util.concurrent.Executors;
 public class ScrcpyActivity extends BaseActivity {
 
     private static final String TAG = "ScrcpyClient";
-    private static final String SC_VERSION = "3.3.1";
+    private static final String SC_VERSION = "5.0.1";
     private static final String SC_SERVER_ASSET = "scrcpy-server.jar";
     private static final String SC_SERVER_PATH = "/data/local/tmp/scrcpy-server.jar";
     private static final int MODE_REGULAR_FILE = 0100644;
+    private static final int CODEC_H264 = 0x68323634; // "h264"
+    private static final long PACKET_FLAG_CONFIG = 1L << 62;
+    private static final long PACKET_FLAG_KEY_FRAME = 1L << 61;
+    private static final long PACKET_PTS_MASK = (1L << 61) - 1;
 
     private static final int CONTROL_INJECT_KEYCODE = 0;
     private static final int CONTROL_INJECT_TOUCH = 2;
@@ -359,10 +363,9 @@ public class ScrcpyActivity extends BaseActivity {
         String command = "CLASSPATH=" + SC_SERVER_PATH + " app_process / com.genymobile.scrcpy.Server "
                 + SC_VERSION + " "
                 + String.format(Locale.US, "scid=%08x", scid) + " "
-                + "log_level=info tunnel_forward=true video=true audio=false control=true "
-                + "clipboard_autosync=false "
-                + "max_size=" + maxSize + " video_bit_rate=" + (bitrate * 1000000L) + " max_fps=30 "
-                + "send_device_meta=false send_codec_meta=true send_frame_meta=true send_dummy_byte=false";
+                + "log_level=info tunnel_forward=true audio=false control=true cleanup=false "
+                + "video_codec=h264 max_fps=30 "
+                + "max_size=" + maxSize + " video_bit_rate=" + (bitrate * 1000000L);
 
         try {
             pushServer(client);
@@ -383,42 +386,15 @@ public class ScrcpyActivity extends BaseActivity {
             scrcpyControl = control;
 
             DataInputStream in = new DataInputStream(new BufferedInputStream(video.openStream()));
-            final boolean[] headerRead = {false};
-            Thread headerWatchdog = new Thread(() -> {
-                try {
-                    Thread.sleep(10000L);
-                } catch (InterruptedException ignored) {
-                }
-                if (!headerRead[0]) closeQuietly(video);
-            }, "scrcpy header watchdog");
-            headerWatchdog.setDaemon(true);
-            headerWatchdog.start();
 
-            in.readInt(); // codec id (video/avc)
-            int width = in.readInt();
-            int height = in.readInt();
-            headerRead[0] = true;
-            Log.i(TAG, "video header " + width + "x" + height);
-            if (width <= 0 || height <= 0) {
-                throw new IOException("Invalid video size " + width + "x" + height);
-            }
-            videoWidth = width;
-            videoHeight = height;
-            runOnUiThread(() -> fitSurface(width, height));
-
-            Log.i(TAG, "decoder surface valid=" + (surface != null && surface.isValid()));
-            MediaFormat format = MediaFormat.createVideoFormat("video/avc", width, height);
-            synchronized (surfaceLock) {
-                long deadline = System.currentTimeMillis() + 8000L;
-                while ((!surfaceReady || surface == null) && System.currentTimeMillis() < deadline) {
-                    surfaceLock.wait(250L);
-                }
-                if (surface == null) {
-                    throw new IOException("Video surface is not ready");
-                }
-                codec = MediaCodec.createDecoderByType("video/avc");
-                codec.configure(format, surface, null, 0);
-                codec.start();
+            // scrcpy 5.x header: 64-byte device name followed by the codec id.
+            byte[] streamHeader = new byte[68];
+            in.readFully(streamHeader);
+            int codecId = ByteBuffer.wrap(streamHeader, 64, 4).getInt();
+            Log.i(TAG, String.format(Locale.US, "stream header codec=0x%08x", codecId));
+            if (codecId != CODEC_H264) {
+                throw new IOException(String.format(Locale.US,
+                        "Unexpected video codec 0x%08x", codecId));
             }
 
             final AdbClient.Channel videoChannel = video;
@@ -427,10 +403,6 @@ public class ScrcpyActivity extends BaseActivity {
             frameThread.start();
 
             sendDisplayPower(displayPower);
-            runOnUiThread(() -> {
-                progress.setVisibility(View.GONE);
-                status.setText(getString(R.string.scrcpy_ready));
-            });
         } catch (Exception e) {
             Log.e(TAG, "scrcpy session failed", e);
             String message = e.getMessage();
@@ -449,14 +421,13 @@ public class ScrcpyActivity extends BaseActivity {
     }
 
     private void pushServer(AdbClient client) throws Exception {
-        File jar = new File(getCacheDir(), SC_SERVER_ASSET);
-        if (jar.length() == 0) {
-            try (InputStream in = getAssets().open(SC_SERVER_ASSET);
-                 OutputStream out = new FileOutputStream(jar)) {
-                byte[] buffer = new byte[16384];
-                int count;
-                while ((count = in.read(buffer)) > 0) out.write(buffer, 0, count);
-            }
+        // Always refresh the cached copy so a new bundled server version is used.
+        File jar = new File(getCacheDir(), "scrcpy-server-" + SC_VERSION + ".jar");
+        try (InputStream in = getAssets().open(SC_SERVER_ASSET);
+             OutputStream out = new FileOutputStream(jar)) {
+            byte[] buffer = new byte[16384];
+            int count;
+            while ((count = in.read(buffer)) > 0) out.write(buffer, 0, count);
         }
         try (AdbClient.SyncSession sync = client.openSync()) {
             sync.send(SC_SERVER_PATH, MODE_REGULAR_FILE,
@@ -489,56 +460,65 @@ public class ScrcpyActivity extends BaseActivity {
     }
 
     private void frameLoop(final AdbClient.Channel video, final DataInputStream in) {
-        MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+        MediaCodec decoder = null;
+        byte[] data = new byte[256 * 1024];
         int frames = 0;
-        int outputs = 0;
         try {
+            byte[] packet = new byte[12];
             while (scrcpyRunning) {
-                long ptsAndFlags = in.readLong();
-                int size = in.readInt();
-                if (size < 0 || size > 32 * 1024 * 1024) {
+                in.readFully(packet);
+                ByteBuffer header = ByteBuffer.wrap(packet);
+                if ((packet[0] & 0x80) != 0) {
+                    // Session packet: flags, width, height. Sent before the first frame.
+                    header.getInt();
+                    int width = header.getInt();
+                    int height = header.getInt();
+                    Log.i(TAG, "session " + width + "x" + height);
+                    if (width <= 0 || height <= 0 || width > 16384 || height > 16384) {
+                        throw new IOException("Invalid video size " + width + "x" + height);
+                    }
+                    videoWidth = width;
+                    videoHeight = height;
+                    runOnUiThread(() -> {
+                        fitSurface(width, height);
+                        status.setText(getString(R.string.scrcpy_ready));
+                    });
+                    if (decoder == null) {
+                        decoder = configureDecoder(width, height);
+                        final MediaCodec drainCodec = decoder;
+                        Thread drain = new Thread(() -> drainLoop(drainCodec), "scrcpy drain");
+                        drain.setDaemon(true);
+                        drain.start();
+                        runOnUiThread(() -> progress.setVisibility(View.GONE));
+                    }
+                    continue;
+                }
+
+                long ptsAndFlags = header.getLong();
+                int size = header.getInt();
+                if (size <= 0 || size > 32 * 1024 * 1024) {
                     throw new IOException("Invalid frame size " + size);
                 }
-                byte[] data = new byte[size];
-                in.readFully(data);
-                boolean config = (ptsAndFlags >>> 63) != 0;
-                boolean keyFrame = (ptsAndFlags & (1L << 62)) != 0;
-                long pts = ptsAndFlags & ~(1L << 63) & ~(1L << 62);
+                if (data.length < size) {
+                    data = new byte[size];
+                }
+                in.readFully(data, 0, size);
+                if (decoder == null) {
+                    throw new IOException("Frame before session packet");
+                }
+                boolean config = (ptsAndFlags & PACKET_FLAG_CONFIG) != 0;
+                boolean keyFrame = (ptsAndFlags & PACKET_FLAG_KEY_FRAME) != 0;
+                long pts = ptsAndFlags & PACKET_PTS_MASK;
+                int flags = config
+                        ? MediaCodec.BUFFER_FLAG_CODEC_CONFIG
+                        : (keyFrame ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0);
 
                 frames++;
                 if (frames <= 5 || frames % 120 == 0) {
-                    Log.i(TAG, "frame " + frames + " size=" + size + " config=" + config + " key=" + keyFrame);
+                    Log.i(TAG, "frame " + frames + " size=" + size
+                            + " config=" + config + " key=" + keyFrame);
                 }
-                MediaCodec decoder = codec;
-                if (decoder == null) continue;
-                int inputFlags = 0;
-                if (config) inputFlags |= MediaCodec.BUFFER_FLAG_CODEC_CONFIG;
-                if (keyFrame) inputFlags |= MediaCodec.BUFFER_FLAG_KEY_FRAME;
-
-                int inputIndex = decoder.dequeueInputBuffer(10000L);
-                if (inputIndex >= 0) {
-                    ByteBuffer buffer = decoder.getInputBuffer(inputIndex);
-                    if (buffer == null) {
-                        decoder.queueInputBuffer(inputIndex, 0, 0, pts, inputFlags);
-                    } else {
-                        buffer.clear();
-                        buffer.put(data, 0, Math.min(data.length, buffer.capacity()));
-                        int length = Math.min(data.length, buffer.capacity());
-                        decoder.queueInputBuffer(inputIndex, 0, length, pts, inputFlags);
-                    }
-                }
-
-                int outputIndex;
-                while ((outputIndex = decoder.dequeueOutputBuffer(info, 0L)) >= 0) {
-                    outputs++;
-                    if (outputs <= 5 || outputs % 120 == 0) {
-                        Log.i(TAG, "output " + outputs + " size=" + info.size + " flags=" + info.flags);
-                    }
-                    decoder.releaseOutputBuffer(outputIndex, true);
-                }
-                if (outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                    Log.i(TAG, "decoder format changed: " + decoder.getOutputFormat());
-                }
+                queueFrame(decoder, data, size, pts, flags);
             }
         } catch (Exception e) {
             Log.w(TAG, "frame loop ended", e);
@@ -546,6 +526,69 @@ public class ScrcpyActivity extends BaseActivity {
             try {
                 video.close();
             } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private MediaCodec configureDecoder(int width, int height) throws Exception {
+        synchronized (surfaceLock) {
+            long deadline = System.currentTimeMillis() + 8000L;
+            while ((!surfaceReady || surface == null) && System.currentTimeMillis() < deadline) {
+                surfaceLock.wait(250L);
+            }
+            if (surface == null) {
+                throw new IOException("Video surface is not ready");
+            }
+            MediaCodec decoder = MediaCodec.createDecoderByType("video/avc");
+            MediaFormat format = MediaFormat.createVideoFormat("video/avc", width, height);
+            decoder.configure(format, surface, null, 0);
+            decoder.start();
+            codec = decoder;
+            Log.i(TAG, "decoder started " + width + "x" + height);
+            return decoder;
+        }
+    }
+
+    private void queueFrame(MediaCodec decoder, byte[] data, int size, long pts, int flags)
+            throws IOException {
+        while (scrcpyRunning) {
+            int index = decoder.dequeueInputBuffer(10000L);
+            if (index < 0) continue;
+            ByteBuffer buffer = decoder.getInputBuffer(index);
+            if (buffer == null) {
+                decoder.queueInputBuffer(index, 0, 0, pts, flags);
+                return;
+            }
+            buffer.clear();
+            int length = Math.min(size, buffer.capacity());
+            buffer.put(data, 0, length);
+            decoder.queueInputBuffer(index, 0, length, pts, flags);
+            return;
+        }
+    }
+
+    private void drainLoop(MediaCodec decoder) {
+        MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+        int outputs = 0;
+        while (scrcpyRunning && codec == decoder) {
+            int outputIndex;
+            try {
+                outputIndex = decoder.dequeueOutputBuffer(info, 10000L);
+            } catch (IllegalStateException e) {
+                return;
+            }
+            if (outputIndex >= 0) {
+                outputs++;
+                if (outputs <= 5 || outputs % 120 == 0) {
+                    Log.i(TAG, "output " + outputs + " size=" + info.size + " flags=" + info.flags);
+                }
+                try {
+                    decoder.releaseOutputBuffer(outputIndex, true);
+                } catch (IllegalStateException e) {
+                    return;
+                }
+            } else if (outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                Log.i(TAG, "decoder format changed: " + decoder.getOutputFormat());
             }
         }
     }

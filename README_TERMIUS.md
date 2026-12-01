@@ -72,7 +72,7 @@ top of the original terminal emulator. SSH is now embedded in the app.
 - Operations run off the UI thread with a progress indicator and status line.
 
 ### Screen mirroring (`com.termius.one.plus.adb.ScrcpyActivity`)
-- Embedded scrcpy client (server 3.3.1 bundled in `term/src/main/assets/`), pushed
+- Embedded scrcpy client (server 5.0.1 bundled in `term/src/main/assets/`), pushed
   over the internal ADB transport and decoded with `MediaCodec` on a `SurfaceView`.
   No external `scrcpy`/`adb` executable is required.
 - The surface is letterboxed to the stream aspect ratio, and taps, drags and
